@@ -2,7 +2,7 @@
    - index.html: tenta a rede primeiro (pega atualizações), senão usa a cópia guardada.
    - demais arquivos: usa a cópia guardada e atualiza em segundo plano.
    - Supabase (dados da banda): nunca passa pelo cache. */
-var VERSAO = "q193-v1";
+var VERSAO = "q193-v2";
 var ARQUIVOS = [
   "./", "index.html", "manifest.webmanifest", "fonts/fonts.css",
   "fonts/archivo-latin-400-normal.woff2", "fonts/archivo-latin-600-normal.woff2", "fonts/archivo-latin-800-normal.woff2",

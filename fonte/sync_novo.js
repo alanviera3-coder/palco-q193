@@ -52,7 +52,7 @@ function marcarSujo(){ if(!sync.sujo){ sync.sujo=true; gravarSync(); atualizarEs
 function sbReq(caminho,opt){
   opt=opt||{};
   var h={"apikey":SB_KEY,"Content-Type":"application/json"};
-  h["Authorization"]="Bearer "+((opt.auth && sync.sessao)?sync.sessao.access_token:SB_KEY);
+  if(opt.auth && sync.sessao) h["Authorization"]="Bearer "+sync.sessao.access_token;
   if(opt.prefer) h["Prefer"]=opt.prefer;
   return fetch(SB_URL+caminho,{method:opt.method||"GET",headers:h,body:opt.body?JSON.stringify(opt.body):undefined,cache:"no-store"})
   .then(function(r){
@@ -139,7 +139,7 @@ function aplicarDados(d){
 
 /* ---- publicar (editor) ---- */
 function publicar(confirmado){
-  if(!sync.sessao){ entrarEditor(publicar); return; }
+  if(!sync.sessao){ entrarEditor(); return; }
   if(!navigator.onLine){ toast("Sem internet — publique quando tiver conexão. Suas alterações ficam guardadas aqui."); return; }
   if(sync.ocupado) return;
   sync.ocupado=true; atualizarEstado();
@@ -171,33 +171,54 @@ function publicar(confirmado){
   });
 }
 
-/* ---- login do editor: código de 6 dígitos por e-mail ---- */
+/* ---- login do editor: link enviado por e-mail ---- */
 function pedirCampo(titulo,texto,ph,tipo,rotulo,fn){
   var f=document.createDocumentFragment();
   var t=el("div","mtit",""); t.appendChild(el("b",null,titulo)); f.appendChild(t);
   if(texto) f.appendChild(el("div","mtexto",texto));
   var cp=el("div","mcampo"), i=document.createElement("input");
-  i.type=tipo||"text"; i.placeholder=ph||""; i.autocomplete=tipo==="email"?"email":"one-time-code";
-  if(tipo==="code"){ i.type="text"; i.inputMode="numeric"; i.maxLength=8; }
+  i.type=tipo||"text"; i.placeholder=ph||""; i.autocomplete="email";
   cp.appendChild(i); f.appendChild(cp);
   var bs=el("div","mbotoes"), c=el("button","bt","Cancelar"); c.onclick=fecharModal; bs.appendChild(c);
   var o=el("button","bt forte",rotulo); o.onclick=function(){ var v=i.value.trim(); if(!v){ i.focus(); return; } fecharModal(); fn(v); };
   i.onkeydown=function(e){ if(e.key==="Enter"){ e.preventDefault(); o.click(); } };
   bs.appendChild(o); f.appendChild(bs); abrirModal(f); setTimeout(function(){ try{ i.focus(); }catch(e){} },50);
 }
-function entrarEditor(depois){
+function aviso(titulo,texto){
+  var f=document.createDocumentFragment();
+  var t=el("div","mtit",""); t.appendChild(el("b",null,titulo)); f.appendChild(t);
+  f.appendChild(el("div","mtexto",texto));
+  var bs=el("div","mbotoes"), o=el("button","bt forte","Ok"); o.onclick=fecharModal; bs.appendChild(o); f.appendChild(bs); abrirModal(f);
+}
+function entrarEditor(){
   if(!navigator.onLine){ toast("Precisa de internet para entrar"); return; }
-  pedirCampo("Entrar como editor","Você recebe um código de 6 dígitos no e-mail. Só e-mails autorizados conseguem publicar.","seu@email.com","email","Enviar código",function(email){
+  var ult=""; try{ ult=localStorage.getItem("repertorio-chx:email")||""; }catch(e){}
+  pedirCampo("Entrar como editor","Voc\u00EA recebe um link no e-mail. Abra o e-mail NESTE aparelho e toque no link \u2014 o app abre j\u00E1 com voc\u00EA como editor.","seu@email.com","email","Enviar link",function(email){
+    try{ localStorage.setItem("repertorio-chx:email",email); }catch(e){}
     sbReq("/auth/v1/otp",{method:"POST",body:{email:email,create_user:false}}).then(function(){
-      pedirCampo("Código do e-mail","Enviamos para "+email+". Confira também o spam.","123456","code","Entrar",function(cod){
-        sbReq("/auth/v1/verify",{method:"POST",body:{type:"email",email:email,token:cod}}).then(function(j){
-          guardarSessao(j); sync.editor=true; gravarSync(); atualizarEstado();
-          toast("Pronto — você pode publicar");
-          if(typeof depois==="function") depois();
-        }, function(){ toast("Código inválido ou vencido"); });
-      });
-    }, function(e){ toast(e.status===422||e.status===400?"Este e-mail não está autorizado":"Não consegui enviar o código: "+e.message); });
+      aviso("Link enviado","Abra o e-mail de "+email+" neste aparelho (confira o spam) e toque em \u201CSign in\u201D. Suas altera\u00E7\u00F5es n\u00E3o publicadas continuam guardadas aqui.");
+    }, function(e){
+      if(e.status===429) toast("Muitos pedidos \u2014 espere alguns minutos");
+      else if(e.status===422||e.status===400) toast("Este e-mail n\u00E3o est\u00E1 autorizado");
+      else toast("N\u00E3o consegui enviar o link: "+e.message);
+    });
   });
+}
+function lerRetornoLogin(){
+  var h=location.hash||"";
+  if(h.indexOf("access_token=")===-1 && h.indexOf("error")===-1) return;
+  var q={}; h.replace(/^#/,"").split("&").forEach(function(par){ var kv=par.split("="); q[decodeURIComponent(kv[0])]=decodeURIComponent((kv[1]||"").replace(/\+/g," ")); });
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  if(q.error||q.error_description){ toast("Link de login inv\u00E1lido ou vencido \u2014 pe\u00E7a outro"); return; }
+  guardarSessao({access_token:q.access_token,refresh_token:q.refresh_token,expires_in:Number(q.expires_in)||3600,expires_at:Number(q.expires_at)||0});
+  sbReq("/auth/v1/user",{auth:true}).then(function(u){
+    if(u && u.email){ sync.sessao.email=u.email; }
+    return sbReq("/rest/v1/editores?select=email",{auth:true});
+  }).then(function(r){
+    sync.editor=!!(r && r.length); gravarSync(); atualizarEstado();
+    toast(sync.editor ? "Voc\u00EA entrou como editor \u2014 pode publicar" : "Este e-mail n\u00E3o tem permiss\u00E3o de editor");
+    if(!sync.editor){ sync.sessao=null; gravarSync(); }
+  }).catch(function(e){ toast("N\u00E3o consegui confirmar o login: "+e.message); });
 }
 function sairEditor(){ sync.sessao=null; sync.editor=false; gravarSync(); atualizarEstado(); toast("Saiu do modo editor"); }
 
@@ -215,6 +236,8 @@ function menuSync(){
 
 function iniciarSync(){
   aplicarMigracao(false);
+  lerRetornoLogin();
+  window.addEventListener("hashchange",lerRetornoLogin);
   atualizarEstado();
   $("estado").style.cursor="pointer";
   $("estado").onclick=menuSync;
