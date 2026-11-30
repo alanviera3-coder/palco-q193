@@ -326,7 +326,9 @@ body.noite #banner{background:#2a2410;color:#f3dfa0;border-color:#5a4a1a}
   #barra .marca{display:none}
   .cp{padding:0 .2em}
 }
-@media (max-width:480px){ .estado span{display:none} }
+.partitura svg{overflow:visible;max-width:none!important}
+.pauta-ed{overflow-x:auto!important;overflow-y:hidden!important}
+@media (max-width:480px){ .estado span{display:none} .tb{min-width:36px;height:40px} #barra{gap:1px;padding-left:4px;padding-right:4px} }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #print-root{display:none}
@@ -409,6 +411,47 @@ textarea.abc-ed:focus{border-color:var(--pen)}
   .ls-linha{break-inside:avoid}
   .info-bar{background:#eee}
 }
+.player button.sons{border:1px solid currentColor;border-radius:999px;padding:6px 12px;background:transparent;font:inherit;font-weight:600;cursor:pointer;opacity:.85}
+.player button.sons:hover{opacity:1}
+.mcampo select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #c8ccd2;background:#fff;color:#111}
+/* ---- layout compacto (palco e editor) ---- */
+.player:not(.aberta) > label.op, .player:not(.aberta) > .lp, .player:not(.aberta) > .vel{display:none!important}
+.player button.tgl{border:1px solid var(--linha);border-radius:999px;padding:6px 12px;background:transparent;font:inherit;font-size:13.5px;font-weight:600;color:var(--tinta);cursor:pointer}
+.header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.header .song-title{margin:0;flex:1 1 260px}
+.header .info-bar{flex:0 1 auto}
+.header .info-item{flex:0 0 auto}
+.header .pessoal{flex-basis:100%}
+.info-item:has(> .val.vazio){display:none}
+@media (max-width:700px){
+  #folha-area{padding:8px 6px 6px}
+  .song-sheet{padding:14px 12px 20px;margin-bottom:10px}
+  .header{padding-bottom:8px;margin-bottom:10px;border-bottom-width:2px}
+  .song-title{font-size:21px}
+  .info-bar{padding:5px 10px;gap:6px 14px}
+  .info-item{flex:0 0 auto}
+  .info-item .rot{font-size:9.5px;margin-bottom:0}
+  .info-item .val{font-size:15px}
+  .section-label{margin-bottom:6px}
+  .player{padding:6px 8px;gap:6px 10px;margin-bottom:8px}
+  .player .pb{width:42px;height:42px}
+  .player .ph-info{font-size:12px;min-width:0;flex:1 1 120px}
+  #proxima{padding:6px 12px}
+  #proxima .l2{font-size:11.5px;margin-top:1px}
+  #nav{padding:6px 10px;gap:8px}
+  #nav button.mv, #nav .contador{height:44px}
+  body.editando .dica-ed{display:none}
+  body.editando .abc-campos{gap:6px 10px}
+}
+/* lupa ao arrastar nota */
+.lupa{position:fixed;z-index:9999;border-radius:16px;overflow:hidden;background:var(--paper,#fff);box-shadow:0 10px 30px rgba(0,0,0,.35),0 0 0 2px var(--pen,#0026ff);pointer-events:none}
+.lupa-cena{position:absolute;left:0;top:0;transform-origin:0 0;min-height:0!important;overflow:visible!important}
+.lupa-cena svg{display:block}
+.lupa-mira{position:absolute;left:0;right:0;top:50%;height:0;border-top:1px dashed rgba(0,38,255,.35)}
+.lupa-info{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;font:800 14px/1.2 Archivo,sans-serif;color:#fff;background:var(--pen,#0026ff);text-align:center;letter-spacing:.02em}
+.selo-show{font:inherit;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:4px 8px;border-radius:999px;border:0;white-space:nowrap;cursor:pointer}
+.selo-show.vivo{background:#e4572e;color:#fff}
+.selo-show.off{background:#555c66;color:#fff}
 </style>
 </head>
 <body>
@@ -966,12 +1009,12 @@ function partituraEl(m){
 function desenharPartitura(d){
   d.classList.remove("pend");
   var m=d._mus, n=Number(m.transp)||0;
-  var w=d.clientWidth||720;
+  var w=larguraUtil(d)||720;
   var noPdf0=!!(d.closest && d.closest(".pdf-root"));
   var plR=Math.min(noPdf0? 4 : nPorLinha(w), d._pl||99), abc=abcCompleto(m,n,plR), refl=(refluir(corpoAbc(m),plR)!==null);
   var noPdf=!!(d.closest && d.closest(".pdf-root"));
   var esc=noPdf ? 1 : Math.max(.6,Math.min(1.8,tam/36));
-  var sw=Math.max(220,Math.floor(w/esc)-6);
+  var sw=noPdf?Math.max(220,Math.floor(w/esc)-6):larguraPauta(w,esc);
   var cor="#111";
   try{ cor=getComputedStyle(d).color||cor; }catch(e){}
   try{
@@ -980,13 +1023,15 @@ function desenharPartitura(d){
       add_classes:true, scale:esc, staffwidth:sw,
       paddingleft:0, paddingright:0, paddingtop:2, paddingbottom:6,
       visualTranspose:n, foregroundColor:cor, selectionColor:cor, selectTypes:false,
-      wrap: (w<560 && !noPdf && !refl) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:2} : undefined,
+      wrap: (!noPdf && !refl && (w<560 || d._quebra)) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:(w<560?2:4)} : undefined,
       format:{gchordfont:"Caveat 23 bold",annotationfont:"Archivo 12 italic",vocalfont:"Archivo 15",
               partsfont:"Archivo 13 bold",tempofont:"Archivo 12",measurefont:"Archivo 10 italic"}
     })||[])[0];
     var svg=d.querySelector("svg");
     posDesenho(svg);
-    if(refl && plR>2 && excede(svg)){ d._pl=plR-1; desenharPartitura(d); return; }
+    if(!noPdf){ d.style.width=""; }
+    if(refl && plR>1 && excede(svg)){ d._pl=plR-1; desenharPartitura(d); return; }
+    if(!refl && !noPdf && !d._quebra && excede(svg)){ d._quebra=true; desenharPartitura(d); return; }
     if(svg && !svg.querySelector(".abcjs-note,.abcjs-rest")){ throw new Error("vazio"); }
     if(!noPdf){ desenharMarcas(d); ligarToqueLeitura(d); }
   }catch(e){
@@ -1011,7 +1056,7 @@ function renderPendentes(root){
 function redesenharPartituras(){
   pararPlayer();
   var area=$("folha-area");
-  [].slice.call(area.querySelectorAll(".partitura")).forEach(function(d){ if(d._mus){ d.innerHTML=""; d.classList.add("pend"); } });
+  [].slice.call(area.querySelectorAll(".partitura")).forEach(function(d){ d._pl=99; d._quebra=false; if(d.classList.contains("pauta-ed")){ desenharPautaEd(); return; } if(d._mus){ d.innerHTML=""; d.classList.add("pend"); } });
   renderPendentes(area);
 }
 var tRes=null;
@@ -1307,7 +1352,7 @@ function desenharPautaEd(){
   var beats=parseInt(String(m.compasso||"4/4").split("/")[0],10)||4;
   var corpo=vazio ? ("x"+beats+" | x"+beats+" | x"+beats+" | x"+beats+" |]") : m.abc;
   pararPlayer();
-  var w=d.clientWidth||700, esc=Math.max(.75,Math.min(1.6,tam/36)), cor="#111";
+  var w=larguraUtil(d)||700, esc=Math.max(.6,Math.min(2.2,tam/36)), cor="#111";
   var nPL=Math.min(nPorLinha(w),d._pl||99), corpoR=vazio? null : refluir(corpo,nPL);
   var H=cabecalhoAbc(m)+"\n%%barnumbers 1", pm=preprocessarMapa(corpoR!==null?corpoR:corpo,"B"), full=H+"\n"+pm.txt, off=H.length+1;
   try{ cor=getComputedStyle(d).color||cor; }catch(e){}
@@ -1316,9 +1361,9 @@ function desenharPautaEd(){
   var vis;
   try{
     vis=window.ABCJS.renderAbc(d,full,{
-      add_classes:true, scale:esc, staffwidth:Math.max(220,Math.floor(w/esc)-6), paddingleft:0,paddingright:0,paddingtop:2,paddingbottom:6,
+      add_classes:true, scale:esc, staffwidth:larguraPauta(w,esc), paddingleft:0,paddingright:0,paddingtop:2,paddingbottom:6,
       foregroundColor:cor, selectionColor:pen, dragColor:pen, dragging:!vazio, selectTypes:["note","bar"],
-      wrap: (w<560 && corpoR===null) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:2} : undefined,
+      wrap: (corpoR===null && (w<560 || d._quebra)) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:(w<560?2:4)} : undefined,
       format:{gchordfont:"Caveat 23 bold",annotationfont:"Archivo 12 italic",vocalfont:"Archivo 15",partsfont:"Archivo 13 bold",measurefont:"Archivo 10 italic"},
       clickListener:function(ab,tn,cls,an,drag){
         if(vazio || !ab || arrastoH) return;
@@ -1368,10 +1413,12 @@ function desenharPautaEd(){
     var tk=toks[toks.length-1];
     return {g:s.svgEl, ini:si+tk.ini, fim:si+tk.fim};
   }).filter(Boolean));
-  ligarArrastoHorizontal(d);
+  ligarArrastoHorizontal(d); ligarGestosPauta(d);
   desenharMarcas(d);
   posDesenho(d.querySelector("svg"));
-  if(corpoR!==null && nPL>2 && excede(d.querySelector("svg"))){ d._pl=nPL-1; desenharPautaEd(); return; }
+  d.style.width="";
+  if(corpoR!==null && nPL>1 && excede(d.querySelector("svg"))){ d._pl=nPL-1; desenharPautaEd(); return; }
+  if(corpoR===null && !d._quebra && excede(d.querySelector("svg"))){ d._quebra=true; desenharPautaEd(); return; }
   if(!notaSel && !vazio){
     var vC=m.abc||"", pC=(abcPos===null||abcPos>vC.length)?vC.length:abcPos, lC=localDoCursor(vC,pC), itC=lC.mi<lC.ms.length? itemNoTempo(lC.ms[lC.mi],lC.t) : null;
     if(itC) d._sel.forEach(function(s){ if(s.ini===itC.tIni && s.g) s.g.classList.add("cursor-ed"); });
@@ -1397,12 +1444,20 @@ function desenharPautaEd(){
   }
 }
 
+function cursorVisivel(){
+  var d=pautaEd, a=document.getElementById("folha-area"); if(!d || !a || !editando) return;
+  var alvo=d.querySelector(".abcjs-note_selected,.cursor-ed,.cursor-fim"); if(!alvo) return;
+  var r=alvo.getBoundingClientRect(), ra=a.getBoundingClientRect();
+  if(!r.height) return;
+  if(r.bottom>ra.bottom-24) a.scrollTop+=r.bottom-ra.bottom+Math.min(140,ra.height*0.35);
+  else if(r.top<ra.top+16) a.scrollTop-=ra.top-r.top+60;
+}
 function aposEditarAbc(imediato){
   var m=musEdit, ta=taAtual;
   if(ta && ta.dataset.tipo==="abc"){ ta.value=m.abc; if(codigoAberto) altura(ta); }
   agendar(); atualizarStatusEd();
   clearTimeout(tPrev);
-  if(imediato) desenharPautaEd(); else tPrev=setTimeout(desenharPautaEd,120);
+  if(imediato){ desenharPautaEd(); setTimeout(cursorVisivel,30); } else tPrev=setTimeout(function(){ desenharPautaEd(); setTimeout(cursorVisivel,30); },120);
 }
 function agendarPrev(){ aposEditarAbc(false); }
 var TONS_MAI=["C","G","D","A","E","B","F#","C#","F","Bb","Eb","Ab","Db","Gb","Cb"];
@@ -1472,6 +1527,7 @@ function editorAbc(m){
   var bc=el("button","bt",codigoAberto?"Esconder c\u00F3digo":"C\u00F3digo ABC");
   bc.onclick=function(){ codigoAberto=!codigoAberto; desenhar(); };
   acoes.appendChild(bc);
+  var bmi=el("button","bt","\uD83C\uDFB9 Teclado MIDI"); bmi.id="b-midi"; bmi.onclick=menuMidi; acoes.appendChild(bmi); setTimeout(atualizarEstadoMidi,0);
   if((m.abc||"").trim()){
     var bl=el("button","bt perigo","Apagar partitura");
     bl.onclick=function(){ confirmar("Apagar a partitura escrita?","A pauta volta a ser desenhada a partir da cifra rápida.","Apagar",function(){ m.abc=""; abcPos=0; notaSel=null; gravar(); desenhar(); }); };
@@ -1635,11 +1691,6 @@ function digitarAbc(v){
     else if(v==="nl"||v==="esq"||v==="dir"){ }
     else { m.abc=vv.slice(0,p)+v+vv.slice(p); abcPos=p+v.length; }
     aposEditarAbc(false); montarTeclado(contextoTa(taAtual)); return;
-  }
-  if(/^fig:/.test(v)){
-    figSel=parseFloat(v.slice(4));
-    if(notaSel) trocarSel(function(t){ return trocaDur(t,figSel); });
-    aposEditarAbc(true); montarTeclado("abc"); return;
   }
   if(v==="ponto"){
     if(notaSel){
@@ -2681,9 +2732,163 @@ function refluir(txt,n){
   }
   return out.join("");
 }
+/* abcjs: com escala < 1 a largura vale em pixels; com escala >= 1 e multiplicada pela escala e soma ~58 unidades */
+function larguraPauta(w,esc){ return Math.max(150, esc<1 ? Math.floor(w-10) : Math.floor(w/esc)-64); }
+/* ======================= largura da pauta e gestos no editor ======================= */
+/* largura realmente disponível (não confia na largura que o abcjs grava na própria caixa) */
+function larguraUtil(d){
+  try{
+    d.style.width="";
+    var p=d.parentElement; if(!p) return d.clientWidth;
+    var cp=getComputedStyle(p), cd=getComputedStyle(d);
+    var w=p.clientWidth-parseFloat(cp.paddingLeft)-parseFloat(cp.paddingRight)
+          -parseFloat(cd.paddingLeft)-parseFloat(cd.paddingRight)-parseFloat(cd.borderLeftWidth)-parseFloat(cd.borderRightWidth);
+    return Math.max(180,Math.floor(w));
+  }catch(e){ return d.clientWidth; }
+}
+function mudarTamanho(novo){
+  if(pautaEd){ pautaEd._pl=99; pautaEd._quebra=false; }
+  novo=Math.max(18,Math.min(72,Math.round(novo)));
+  if(novo===tam) return false;
+  tam=novo; document.documentElement.style.setProperty("--nota",tam+"px"); gravarCfg();
+  return true;
+}
+/* gestos: dois dedos = aproximar/afastar e mover; um dedo longe das notas = mover a página */
+function ligarGestosPauta(d){
+  if(d._gestos) return; d._gestos=true;
+  var dedos={}, pinca=null, pan=null;
+  function area(){ return document.getElementById("folha-area"); }
+  function notaPerto(x,y){
+    var melhor=null, md=1e9;
+    (d._sel||[]).forEach(function(s){
+      if(!s.g || !s.g.getBoundingClientRect) return;
+      var r=s.g.getBoundingClientRect();
+      var dx=Math.max(r.left-x,0,x-r.right), dy=Math.max(r.top-y,0,y-r.bottom);
+      if(dx<22 && dy<26 && dx+dy*1.5<md){ md=dx+dy*1.5; melhor=s; }
+    });
+    return melhor;
+  }
+  function pertoDeNota(x,y){ return !!notaPerto(x,y); }
+  function listaDedos(){ return Object.keys(dedos).map(function(k){ return dedos[k]; }); }
+  function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+  function fimPinca(){
+    if(!pinca) return;
+    var f=pinca.f; d.style.transform=""; d.style.transformOrigin="";
+    var p=pinca; pinca=null;
+    if(Math.abs(f-1)>0.06 && mudarTamanho(tam*f)){ desenharPautaEd(); toast("Tamanho "+Math.round(tam/36*100)+"%"); }
+    else if(p) d.style.transform="";
+  }
+  d.addEventListener("pointerdown",function(e){
+    if(e.pointerType==="mouse") return;
+    dedos[e.pointerId]={x:e.clientX,y:e.clientY};
+    var l=listaDedos();
+    if(l.length===2){
+      pan=null;
+      var a=area(), r=d.getBoundingClientRect();
+      pinca={d0:dist(l[0],l[1])||1,f:1,cx:(l[0].x+l[1].x)/2,cy:(l[0].y+l[1].y)/2,sx:a?a.scrollLeft:0,sy:a?a.scrollTop:0};
+      d.style.transformOrigin=(pinca.cx-r.left)+"px "+(pinca.cy-r.top)+"px";
+      e.preventDefault(); e.stopPropagation();
+      fecharLupa();
+    } else if(l.length===1){
+      var sN=notaPerto(e.clientX,e.clientY);
+      if(sN){ if(e.pointerType!=="mouse") iniciarLupa(d,sN.g,sN,e); }
+      else { var a1=area(); pan={x:e.clientX,y:e.clientY,sx:a1?a1.scrollLeft:0,sy:a1?a1.scrollTop:0,dx:d.scrollLeft}; }
+    }
+  },true);
+  d.addEventListener("pointermove",function(e){
+    if(!dedos[e.pointerId]) return;
+    moverLupa(e);
+    dedos[e.pointerId]={x:e.clientX,y:e.clientY};
+    var a=area(), l=listaDedos();
+    if(pinca && l.length>=2){
+      var f=Math.max(0.5,Math.min(2.5,dist(l[0],l[1])/pinca.d0));
+      pinca.f=f; d.style.transform="scale("+f+")";
+      var cx=(l[0].x+l[1].x)/2, cy=(l[0].y+l[1].y)/2;
+      if(a){ a.scrollTop=pinca.sy-(cy-pinca.cy); a.scrollLeft=pinca.sx-(cx-pinca.cx); }
+      e.preventDefault(); e.stopPropagation(); return;
+    }
+    if(pan && a){ a.scrollTop=pan.sy-(e.clientY-pan.y); if(d.scrollWidth>d.clientWidth+2) d.scrollLeft=pan.dx-(e.clientX-pan.x); }
+  },true);
+  function solta(e){
+    delete dedos[e.pointerId]; fecharLupa();
+    if(pinca && listaDedos().length<2) fimPinca();
+    if(!listaDedos().length) pan=null;
+  }
+  d.addEventListener("pointerup",solta,true);
+  d.addEventListener("pointercancel",solta,true);
+  /* computador: Ctrl + rodinha aproxima/afasta */
+  var tRoda=null;
+  d.addEventListener("wheel",function(e){
+    if(!(e.ctrlKey||e.metaKey)) return;
+    e.preventDefault();
+    if(mudarTamanho(tam*(e.deltaY<0?1.08:1/1.08))){ clearTimeout(tRoda); tRoda=setTimeout(desenharPautaEd,120); }
+  },{passive:false});
+}
+/* ---- lupa ao arrastar nota: balão ao lado do dedo com a pauta ampliada e o nome da nota ---- */
+var lupa={on:false,el:null,cena:null,clone:null,nota:null,idx:-1,raf:null,t0:null,p0:null,y0:0,meio:6,info:null};
+function iniciarLupa(d,g,s,e){
+  fecharLupa();
+  var svg=d.querySelector("svg"); if(!svg || !g) return;
+  lupa.d=d; lupa.nota=g; lupa.x=e.clientX; lupa.y=e.clientY;
+  var todas=svg.querySelectorAll(".abcjs-note"); lupa.idx=[].indexOf.call(todas,g);
+  var rg=g.getBoundingClientRect(); lupa.y0=rg.top+rg.height/2;
+  var st=svg.querySelector(".abcjs-staff"); lupa.meio = st ? Math.max(2,st.getBoundingClientRect().height/8) : 6;
+  lupa.p0=null; try{ var a=infoAltura(musEdit.abc.slice(s.ini,s.fim)); if(a) lupa.p0=a.p; }catch(x){}
+  lupa.t0=setTimeout(function(){ abrirLupa(); },110);
+}
+function abrirLupa(){
+  var d=lupa.d, svg=d && d.querySelector("svg"); if(!svg) return;
+  var W=Math.min(220,window.innerWidth*0.55), H=150;
+  var box=el("div","lupa"); box.style.width=W+"px"; box.style.height=H+"px";
+  var cena=el("div","lupa-cena partitura"), cl=svg.cloneNode(true);
+  cena.appendChild(cl); box.appendChild(cena);
+  box.appendChild(el("div","lupa-mira"));
+  var info=el("div","lupa-info",""); box.appendChild(info);
+  document.body.appendChild(box);
+  lupa.el=box; lupa.cena=cena; lupa.clone=cl; lupa.info=info; lupa.on=true; lupa.W=W; lupa.H=H;
+  passoLupa();
+}
+function moverLupa(e){ if(!lupa.d) return; lupa.x=e.clientX; lupa.y=e.clientY; }
+function passoLupa(){
+  if(!lupa.on) return;
+  var d=lupa.d, svg=d.querySelector("svg"), g=lupa.nota;
+  if(!svg || !g || !g.isConnected){ fecharLupa(); return; }
+  /* copia a nota que está sendo arrastada para o clone */
+  var cn=lupa.clone.querySelectorAll(".abcjs-note")[lupa.idx];
+  if(cn){ var novo=g.cloneNode(true); cn.parentNode.replaceChild(novo,cn); }
+  var cab=g.querySelector(".abcjs-notehead")||g.querySelector("path")||g;
+  var Z=2.3, rs=svg.getBoundingClientRect(), rg=cab.getBoundingClientRect();
+  var fx=rg.left+rg.width/2, fy=rg.top+rg.height/2;
+  lupa.cena.style.width=rs.width+"px"; lupa.cena.style.height=rs.height+"px";
+  lupa.cena.style.transform="translate("+(lupa.W/2-(fx-rs.left)*Z)+"px,"+(lupa.H/2-(fy-rs.top)*Z)+"px) scale("+Z+")";
+  /* posição do balão: acima e para o lado oposto ao dedo */
+  var x = lupa.x < window.innerWidth/2 ? lupa.x+36 : lupa.x-lupa.W-36;
+  var y = lupa.y-lupa.H-48;
+  var topo=(document.getElementById("barra")||{getBoundingClientRect:function(){return{bottom:0};}}).getBoundingClientRect().bottom+6;
+  if(y<topo) y=topo;
+  x=Math.max(6,Math.min(window.innerWidth-lupa.W-6,x));
+  lupa.el.style.left=x+"px"; lupa.el.style.top=y+"px";
+  /* nome da nota pela altura atual */
+  if(lupa.p0!==null){
+    var mt=/translate\(\s*[-\d.]+[\s,]+([-\d.]+)/.exec(g.getAttribute("transform")||""), k=1;
+    try{ k=(g.parentNode.getScreenCTM()||{d:1}).d; }catch(x){}
+    var dyTela=mt? parseFloat(mt[1])*k : 0;
+    var passos=Math.round(-dyTela/lupa.meio), p=lupa.p0+passos, l=((p%7)+7)%7, oit=4+Math.floor(p/7);
+    var arm=armadura(chaveAbc(musEdit.tom)), L="CDEFGAB".charAt(l), ac=arm[L]==="#"?"♯":(arm[L]==="b"?"♭":"");
+    lupa.info.textContent=NOMES_PT[l]+ac+oit+(passos? "  ("+(passos>0?"+":"")+passos+")" : "");
+  }
+  lupa.raf=requestAnimationFrame(passoLupa);
+}
+function fecharLupa(){
+  clearTimeout(lupa.t0); if(lupa.raf) cancelAnimationFrame(lupa.raf);
+  if(lupa.el && lupa.el.parentNode) lupa.el.parentNode.removeChild(lupa.el);
+  lupa.on=false; lupa.el=null; lupa.d=null; lupa.nota=null; lupa.raf=null;
+}
+
 function excede(svg){
   if(!svg) return false;
-  var r=svg.getBoundingClientRect(), mx=0;
+  var host=(svg.closest&&svg.closest(".partitura"))||svg, r=host.getBoundingClientRect(), mx=0;
+  try{ var cs=getComputedStyle(host); r={right:r.right-parseFloat(cs.paddingRight)-parseFloat(cs.borderRightWidth)}; }catch(e){}
   [].forEach.call(svg.querySelectorAll(".abcjs-note,.abcjs-rest,.abcjs-bar"),function(e){ var b=e.getBoundingClientRect(); if(b.width && b.right>mx) mx=b.right; });
   return mx>r.right+2;
 }
@@ -3112,7 +3317,7 @@ function notasDoAcorde(nome){
   return {raiz:raiz,iv:iv,baixo:baixo};
 }
 function hz(midi){ return 440*Math.pow(2,(midi-69)/12); }
-function vozMelodia(ctx,dest,t,dur,midi){
+function vozMelodiaSynth(ctx,dest,t,dur,midi){
   var o=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain(), g2=ctx.createGain();
   o.type="triangle"; o.frequency.value=hz(midi);
   o2.type="sine"; o2.frequency.value=hz(midi+12); g2.gain.value=0.25;
@@ -3123,7 +3328,7 @@ function vozMelodia(ctx,dest,t,dur,midi){
   o.connect(g); o2.connect(g2); g2.connect(g); g.connect(dest);
   o.start(t); o2.start(t); o.stop(fim+0.12); o2.stop(fim+0.12);
 }
-function vozHarmonia(ctx,dest,t,dur,ac,curto){
+function vozHarmoniaSynth(ctx,dest,t,dur,ac,curto,semBaixo){
   if(!ac) return;
   var fim=t+Math.max(.08,(curto?0.16:dur)-0.03);
   var f=ctx.createBiquadFilter(); f.type="lowpass"; f.frequency.value=curto?1800:1100; f.Q.value=0.6;
@@ -3139,6 +3344,7 @@ function vozHarmonia(ctx,dest,t,dur,ac,curto){
       o.connect(f); o.start(t); o.stop(fim+0.2);
     });
   });
+  if(semBaixo) return;
   var b=ctx.createOscillator(), gb=ctx.createGain(); b.type="sine"; b.frequency.value=hz(36+ac.baixo);
   gb.gain.setValueAtTime(0,t); gb.gain.linearRampToValueAtTime(curto?0.3:0.24,t+0.012);
   gb.gain.setValueAtTime(curto?0.2:0.2,fim); gb.gain.exponentialRampToValueAtTime(0.0008,fim+0.12);
@@ -3151,6 +3357,467 @@ function vozClique(ctx,dest,t,forte){
   g.gain.exponentialRampToValueAtTime(0.0008,t+0.05);
   o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.06);
 }
+/* ======================= instrumentos (amostras reais) =======================
+   Amostras gravadas (FluidR3 GM, CC-BY 3.0) a cada 3 semitons; as notas do meio
+   saem ajustando a afinação da amostra mais próxima. Ficam no aparelho (offline).
+   Se uma amostra ainda não carregou, toca o som sintetizado antigo. */
+var INSTR={
+  piano:   {nome:"Piano",            dir:"sons/piano/",   de:36,ate:96,rel:0.45,ganho:1.0},
+  epiano:  {nome:"Piano elétrico",dir:"sons/epiano/",  de:36,ate:96,rel:0.40,ganho:1.1},
+  violao:  {nome:"Violão (aço)",dir:"sons/violao/",  de:40,ate:82,rel:0.30,ganho:1.2},
+  nylon:   {nome:"Violão (nylon)",dir:"sons/nylon/",   de:40,ate:82,rel:0.30,ganho:1.3},
+  guitarra:{nome:"Guitarra limpa",   dir:"sons/guitarra/",de:40,ate:82,rel:0.25,ganho:1.1},
+  baixo:   {nome:"Baixo elétrico", dir:"sons/baixo/",   de:28,ate:58,rel:0.12,ganho:1.4},
+  synth:   {nome:"Sintetizado (antigo)"}
+};
+var OPC_INSTR={
+  mel:  ["piano","epiano","violao","nylon","guitarra","synth"],
+  harm: ["piano","epiano","violao","nylon","guitarra","synth"],
+  baixo:["baixo","synth"]
+};
+if(!playCfg.inst || typeof playCfg.inst!=="object") playCfg.inst={};
+try{ var pcI=JSON.parse(localStorage.getItem(CHAVE_CFG)||"{}").play; if(pcI && pcI.inst) for(var ki in pcI.inst) playCfg.inst[ki]=pcI.inst[ki]; if(pcI && typeof pcI.baixo==="boolean") playCfg.baixo=pcI.baixo; }catch(e){}
+if(!INSTR[playCfg.inst.mel]) playCfg.inst.mel="piano";
+if(!INSTR[playCfg.inst.harm]) playCfg.inst.harm="piano";
+if(!INSTR[playCfg.inst.baixo]) playCfg.inst.baixo="baixo";
+if(typeof playCfg.baixo!=="boolean") playCfg.baixo=true;
+
+var amostras={};
+var ctxDecod=null;
+function decodificar(ab){
+  if(!ctxDecod){ var OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext; ctxDecod= OAC ? new OAC(2,1,44100) : (player.ctx||null); }
+  if(!ctxDecod) return Promise.reject(new Error("sem áudio"));
+  return new Promise(function(ok,falha){ try{ var p=ctxDecod.decodeAudioData(ab,ok,falha); if(p&&p.then) p.then(ok,falha); }catch(e){ falha(e); } });
+}
+function carregarInstr(k){
+  var I=INSTR[k]; if(!I || !I.dir) return Promise.resolve(false);
+  if(amostras[k]) return amostras[k].p;
+  var a={buf:{},notas:[],ok:false}; amostras[k]=a;
+  var lista=[]; for(var m=I.de;m<=I.ate;m+=3) lista.push(m);
+  a.p=Promise.all(lista.map(function(m){
+    return fetch(I.dir+m+".mp3").then(function(r){ if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(decodificar).then(function(b){ a.buf[m]=b; }).catch(function(){});
+  })).then(function(){
+    a.notas=Object.keys(a.buf).map(Number).sort(function(x,y){return x-y;});
+    a.ok=a.notas.length>0; if(!a.ok) delete amostras[k];
+    return a.ok;
+  });
+  return a.p;
+}
+function instrPronto(k){ return k==="synth" || !!(amostras[k] && amostras[k].ok); }
+function instrumentosUsados(){
+  var r=[]; if(playCfg.melodia) r.push(playCfg.inst.mel); if(playCfg.harmonia) r.push(playCfg.inst.harm); if(playCfg.baixo) r.push(playCfg.inst.baixo);
+  return r.filter(function(k,i){ return k!=="synth" && r.indexOf(k)===i; });
+}
+function preCarregar(){ instrumentosUsados().forEach(carregarInstr); }
+
+/* toca uma nota amostrada; devolve false se o instrumento não está pronto */
+function tocarAmostra(ctx,dest,k,t,dur,midi,vol,soltura){
+  var a=amostras[k], I=INSTR[k]; if(!a || !a.ok) return false;
+  var ns=a.notas, base=ns[0];
+  for(var i=0;i<ns.length;i++){ if(Math.abs(ns[i]-midi)<Math.abs(base-midi)) base=ns[i]; }
+  var src=ctx.createBufferSource(); src.buffer=a.buf[base];
+  src.playbackRate.value=Math.pow(2,(midi-base)/12);
+  var g=ctx.createGain(), pico=(vol||0.5)*(I.ganho||1), fim=t+Math.max(0.05,dur), rel=soltura||I.rel||0.3;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(pico,t+0.004);
+  g.gain.setValueAtTime(pico,fim); g.gain.setTargetAtTime(0,fim,rel/4);
+  src.connect(g); g.connect(dest);
+  src.start(t); src.stop(Math.min(fim+rel*1.5, t+src.buffer.duration/src.playbackRate.value+0.05));
+  return true;
+}
+
+function destSynth(ctx,dest){ if(!dest._sy){ dest._sy=ctx.createGain(); dest._sy.gain.value=0.55; dest._sy.connect(dest); } return dest._sy; }
+function vozMelodia(ctx,dest,t,dur,midi){
+  var k=playCfg.inst.mel;
+  if(k!=="synth" && tocarAmostra(ctx,dest,k,t,dur,midi,0.95)) return;
+  vozMelodiaSynth(ctx,destSynth(ctx,dest),t,dur,midi);
+}
+function vozBaixo(ctx,dest,t,dur,ac,curto){
+  var mi=28+((ac.baixo-4+12)%12); // E1..D#2, região do baixo elétrico
+  var k=playCfg.inst.baixo, d=curto?0.18:Math.max(0.12,dur-0.03);
+  if(k!=="synth" && tocarAmostra(ctx,dest,k,t,d,mi,1.2)) return;
+  var b=ctx.createOscillator(), gb=ctx.createGain(); b.type="sine"; b.frequency.value=hz(36+ac.baixo);
+  var fim=t+d;
+  gb.gain.setValueAtTime(0,t); gb.gain.linearRampToValueAtTime(curto?0.3:0.24,t+0.012);
+  gb.gain.setValueAtTime(0.2,fim); gb.gain.exponentialRampToValueAtTime(0.0008,fim+0.12);
+  b.connect(gb); gb.connect(destSynth(ctx,dest)); b.start(t); b.stop(fim+0.15);
+}
+function vozesAcorde(ac,k){
+  /* violão/guitarra: forma aberta na região do instrumento; piano: bloco na região média */
+  var ehCorda = k==="violao"||k==="nylon"||k==="guitarra";
+  var base = ehCorda ? 52+((ac.raiz-4+12)%12) : 48+ac.raiz; // corda: a partir de E3
+  if(!ehCorda && base<53) base+=12;
+  var notas=ac.iv.map(function(i){ var m=base+i; while(m>(ehCorda?76:79)) m-=12; return m; });
+  if(ehCorda && ac.iv.indexOf(0)>-1) notas.push(base+12); // dobra a fundamental em cima
+  var vist={}; notas=notas.filter(function(m){ if(vist[m]) return false; vist[m]=1; return true; }).sort(function(a,b){return a-b;});
+  return {notas:notas,corda:ehCorda};
+}
+function vozHarmonia(ctx,dest,t,dur,ac,curto){
+  if(!ac) return;
+  if(playCfg.harmonia){
+    var k=playCfg.inst.harm;
+    if(k==="synth" || !instrPronto(k)) vozHarmoniaSynth(ctx,destSynth(ctx,dest),t,dur,ac,curto,true);
+    else {
+      var v=vozesAcorde(ac,k), d=curto?0.16:Math.max(0.1,dur-0.02), vol=0.75/Math.sqrt(v.notas.length);
+      v.notas.forEach(function(m,i){ tocarAmostra(ctx,dest,k,t+(v.corda?i*0.018:0),d,m,vol,curto?0.08:null); });
+    }
+  }
+  if(playCfg.baixo) vozBaixo(ctx,dest,t,dur,ac,curto);
+}
+
+/* ambiência leve (sala) */
+function ligarSala(ctx,entrada,saida){
+  try{
+    if(!ctx._ir){
+      var n=Math.floor(ctx.sampleRate*1.4), ir=ctx.createBuffer(2,n,ctx.sampleRate);
+      for(var c=0;c<2;c++){ var d=ir.getChannelData(c); for(var i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3); }
+      ctx._ir=ir;
+    }
+    var cv=ctx.createConvolver(); cv.buffer=ctx._ir;
+    var mol=ctx.createGain(); mol.gain.value=0.16;
+    entrada.connect(cv); cv.connect(mol); mol.connect(saida);
+  }catch(e){}
+}
+
+/* escolha dos sons */
+function menuSons(){
+  var f=document.createDocumentFragment();
+  var t=el("div","mtit",""); t.appendChild(el("b",null,"Sons do play")); f.appendChild(t);
+  f.appendChild(el("div","mtexto","Sons gravados de instrumentos reais. Ficam guardados no aparelho e funcionam sem internet."));
+  function linha(rot,chave,ops){
+    var cp=el("div","mcampo"); var lb=el("label",null,rot+" "); lb.style.cssText="display:flex;align-items:center;gap:10px;justify-content:space-between";
+    var s=document.createElement("select"); s.style.minWidth="180px";
+    ops.forEach(function(k){ var o=document.createElement("option"); o.value=k; o.textContent=INSTR[k].nome; if(playCfg.inst[chave]===k) o.selected=true; s.appendChild(o); });
+    s.onchange=function(){ playCfg.inst[chave]=s.value; salvarPlayCfg(); carregarInstr(s.value).then(function(ok){ if(ok) demoInstr(s.value); }); if(player.on){ pararPlayer(true); tocar(); } };
+    lb.appendChild(s); cp.appendChild(lb); f.appendChild(cp);
+  }
+  linha("Melodia","mel",OPC_INSTR.mel);
+  linha("Harmonia (acordes)","harm",OPC_INSTR.harm);
+  linha("Baixo","baixo",OPC_INSTR.baixo);
+  (function(){
+    var cp=el("div","mcampo"), lb=el("label",null,"Bateria (ensaio) "); lb.style.cssText="display:flex;align-items:center;gap:10px;justify-content:space-between";
+    var s=document.createElement("select"); s.style.minWidth="180px";
+    [["","Sem bateria"]].concat(Object.keys(RITMOS).map(function(k){ return [k,RITMOS[k].nome]; })).forEach(function(o){ var op=document.createElement("option"); op.value=o[0]; op.textContent=o[1]; if(playCfg.groove===o[0]) op.selected=true; s.appendChild(op); });
+    s.onchange=function(){ playCfg.groove=s.value; salvarPlayCfg(); if(player.on){ pararPlayer(true); tocar(); } };
+    lb.appendChild(s); cp.appendChild(lb); f.appendChild(cp);
+  })();
+  var bs=el("div","mbotoes"), o=el("button","bt forte","Pronto"); o.onclick=function(){ fecharModal(); atualizarBarrasPlayer(); }; bs.appendChild(o); f.appendChild(bs);
+  abrirModal(f);
+}
+function demoInstr(k){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext; if(!AC || player.on) return;
+    if(!player.ctx) player.ctx=new AC();
+    var ctx=player.ctx; if(ctx.resume) ctx.resume();
+    var g=ctx.createGain(); g.gain.value=0.9; g.connect(ctx.destination); var t=ctx.currentTime+0.05;
+    var ns = k==="baixo" ? [40,47,52] : [60,64,67,72];
+    ns.forEach(function(m,i){ tocarAmostra(ctx,g,k,t+i*0.12,0.5,m,0.5); });
+    setTimeout(function(){ try{ g.disconnect(); }catch(e){} },2500);
+  }catch(e){}
+}
+setTimeout(preCarregar,1500);
+
+/* ======================= teclado MIDI =======================
+   Entrada: no editor de partitura, a nota tocada entra no cursor com a figura escolhida;
+            várias notas juntas viram um acorde empilhado com a cifra em cima.
+   Saída:   ao trocar de música, manda o patch da música (campo "Patch") para o teclado. */
+var CHAVE_MIDI="repertorio-chx:midi";
+var midiCfg={ativo:false,entrada:"",saida:"",canal:1,escrever:true,patch:true};
+try{ var mc=JSON.parse(localStorage.getItem(CHAVE_MIDI)||"{}"); for(var km in mc) midiCfg[km]=mc[km]; }catch(e){}
+function gravarMidiCfg(){ try{ localStorage.setItem(CHAVE_MIDI,JSON.stringify(midiCfg)); }catch(e){} }
+var midi={acesso:null,ent:null,sai:null,buf:[],tBuf:null,ultMus:null,ultPatch:null};
+
+function midiSuportado(){ return !!navigator.requestMIDIAccess; }
+function conectarMidi(avisar){
+  if(!midiSuportado()){ if(avisar) toast("Este navegador não tem MIDI — use o Chrome no computador ou Android"); return Promise.resolve(false); }
+  return navigator.requestMIDIAccess({sysex:false}).then(function(a){
+    midi.acesso=a; midiCfg.ativo=true; gravarMidiCfg();
+    a.onstatechange=function(){ ligarPortas(false); };
+    ligarPortas(avisar);
+    return true;
+  }, function(){ if(avisar) toast("O navegador não liberou o MIDI"); return false; });
+}
+function portas(tipo){ var r=[]; if(!midi.acesso) return r; midi.acesso[tipo].forEach(function(p){ r.push(p); }); return r; }
+function ligarPortas(avisar){
+  var ents=portas("inputs"), sais=portas("outputs");
+  if(midi.ent) midi.ent.onmidimessage=null;
+  midi.ent = ents.filter(function(p){ return p.id===midiCfg.entrada; })[0] || ents[0] || null;
+  midi.sai = sais.filter(function(p){ return p.id===midiCfg.saida; })[0] || sais[0] || null;
+  if(midi.ent) midi.ent.onmidimessage=aoMidi;
+  if(avisar) toast(midi.ent ? "Teclado conectado: "+midi.ent.name : "Nenhum teclado MIDI encontrado — ligue o cabo USB");
+  atualizarEstadoMidi();
+}
+function atualizarEstadoMidi(){
+  var b=document.getElementById("b-midi"); if(!b) return;
+  b.classList.toggle("on", !!midi.ent);
+  b.title = midi.ent ? ("Teclado MIDI: "+midi.ent.name) : "Teclado MIDI";
+}
+
+/* ---- entrada ---- */
+function aoMidi(ev){
+  var d=ev.data; if(!d || d.length<3) return;
+  var tipo=d[0]&0xF0, nota=d[1], vel=d[2];
+  if(tipo===0x90 && vel>0){
+    midi.buf.push(nota);
+    clearTimeout(midi.tBuf);
+    midi.tBuf=setTimeout(function(){ var ns=midi.buf.slice(); midi.buf=[]; escreverDoMidi(ns); },45);
+  }
+}
+function soletrar(n,arm,bem){
+  var pc=((n%12)+12)%12, NAT={0:"C",2:"D",4:"E",5:"F",7:"G",9:"A",11:"B"}, cand=[];
+  if(NAT[pc]) cand.push({L:NAT[pc],a:0});
+  if(NAT[(pc+11)%12]) cand.push({L:NAT[(pc+11)%12],a:1});
+  if(NAT[(pc+1)%12]) cand.push({L:NAT[(pc+1)%12],a:-1});
+  function daArm(L){ return arm[L]==="#"?1:(arm[L]==="b"?-1:0); }
+  var esc=cand.filter(function(c){ return c.a===daArm(c.L); })[0];
+  if(!esc) esc=cand.filter(function(c){ return c.a===0; })[0];
+  if(!esc) esc=cand.filter(function(c){ return c.a===(bem?-1:1); })[0]||cand[0];
+  var acc = esc.a===daArm(esc.L) ? "" : (esc.a===1?"^":(esc.a===-1?"_":"="));
+  var oit=Math.floor((n-esc.a)/12)-1, p=(oit-4)*7+"CDEFGAB".indexOf(esc.L);
+  return acc+letraPitch(Math.max(-14,Math.min(27,p)));
+}
+var FORMAS=[["",[0,4,7]],["m",[0,3,7]],["7",[0,4,7,10]],["7M",[0,4,7,11]],["m7",[0,3,7,10]],["m(7M)",[0,3,7,11]],
+  ["°",[0,3,6]],["°7",[0,3,6,9]],["m7(b5)",[0,3,6,10]],["+",[0,4,8]],["sus4",[0,5,7]],["sus2",[0,2,7]],
+  ["6",[0,4,7,9]],["m6",[0,3,7,9]],["add9",[0,2,4,7]],["9",[0,2,4,7,10]],["m9",[0,2,3,7,10]],["7M(9)",[0,2,4,7,11]],["7sus4",[0,5,7,10]]];
+function nomeAcorde(notas,bem){
+  var pcs=[]; notas.forEach(function(n){ var p=n%12; if(pcs.indexOf(p)<0) pcs.push(p); });
+  if(pcs.length<3) return null;
+  var baixo=Math.min.apply(null,notas)%12, melhor=null;
+  pcs.forEach(function(r){
+    var iv=pcs.map(function(p){ return (p-r+12)%12; }).sort(function(a,b){return a-b;});
+    FORMAS.forEach(function(f){
+      if(f[1].length===iv.length && f[1].every(function(x,i){ return x===iv[i]; })){
+        var pt=(r===baixo?2:0); if(!melhor || pt>melhor.pt) melhor={r:r,s:f[0],pt:pt};
+      }
+    });
+  });
+  if(!melhor) return null;
+  var nome=nomeNota(melhor.r,bem)+melhor.s;
+  if(melhor.r!==baixo) nome+="/"+nomeNota(baixo,bem);
+  return nome;
+}
+function escreverDoMidi(notas){
+  if(!notas.length || !midiCfg.escrever) return;
+  if(!editando || !musEdit || abaEd!=="abc"){ toast("Abra a partitura no editor (✎) para escrever tocando"); return; }
+  notas=notas.filter(function(n,i){ return notas.indexOf(n)===i; }).sort(function(a,b){ return a-b; });
+  var m=musEdit, key=chaveAbc(m.tom), arm=armadura(key), bem=/^(F|Bb|Eb|Ab|Db|Gb|Cb|Dm|Gm|Cm|Fm|Bbm|Ebm|Abm)$/.test(key);
+  var toks=notas.map(function(n){ return soletrar(n,arm,bem); });
+  var corpo = toks.length>1 ? "["+toks.join("")+"]" : toks[0];
+  var cif = (notas.length>=3 && cifraAuto) ? nomeAcorde(notas,bem) : null;
+  if(notaSel){ var a0=itemAlvo(); if(a0){ abcPos = a0.it.pausa ? a0.it.ini : a0.it.fim; } notaSel=null; }
+  barSel=null;
+  var tok=(cif?'"'+cif+'"':"")+corpo+sufixoDur(figSel);
+  if(!escreverNoCursor(tok)) inserirAbc(tok+" ");
+  aposEditarAbc(true);
+}
+
+/* ---- saída: patch por música ---- */
+function patchParaMidi(txt){
+  txt=String(txt||"").trim(); if(!txt) return null;
+  var r=/^(\d{1,3})\s*[:.\/-]\s*(\d{1,3})\s*[:.\/-]\s*(\d{1,3})$/.exec(txt);
+  if(r) return {msb:+r[1],lsb:+r[2],pc:Math.max(1,Math.min(128,+r[3]))};
+  var n=/(\d{1,3})\D*$/.exec(txt); if(!n) return null;
+  return {pc:Math.max(1,Math.min(128,+n[1]))};
+}
+function enviarPatch(m,avisar){
+  if(!midi.sai || !midiCfg.patch || !m) return;
+  var me=meu(m.id), p=patchParaMidi(me.patch); if(!p) return;
+  var ch=(Math.max(1,Math.min(16,midiCfg.canal||1))-1);
+  try{
+    if(p.msb!==undefined){ midi.sai.send([0xB0|ch,0,p.msb]); midi.sai.send([0xB0|ch,32,p.lsb]); }
+    midi.sai.send([0xC0|ch,p.pc-1]);
+    midi.ultPatch=me.patch;
+    if(avisar!==false) toast("Teclado: patch "+me.patch);
+  }catch(e){}
+}
+function midiTrocaMusica(){
+  if(!midi.sai || !midiCfg.patch) return;
+  var m=lista()[idx]; if(!m || m.id===midi.ultMus) return;
+  midi.ultMus=m.id; enviarPatch(m);
+}
+
+/* ---- configuração ---- */
+function menuMidi(){
+  var f=document.createDocumentFragment();
+  var t=el("div","mtit",""); t.appendChild(el("b",null,"Teclado MIDI")); f.appendChild(t);
+  if(!midiSuportado()){
+    f.appendChild(el("div","mtexto","Este navegador não tem MIDI. Use o Chrome no computador ou no Android, com o teclado ligado por cabo USB (no celular, com adaptador OTG)."));
+    var bs0=el("div","mbotoes"), o0=el("button","bt forte","Ok"); o0.onclick=fecharModal; bs0.appendChild(o0); f.appendChild(bs0); abrirModal(f); return;
+  }
+  if(!midi.acesso){
+    f.appendChild(el("div","mtexto","Ligue o teclado no aparelho pelo cabo USB e toque em Conectar."));
+    var bs1=el("div","mbotoes"), c1=el("button","bt","Cancelar"), o1=el("button","bt forte","Conectar");
+    c1.onclick=fecharModal; o1.onclick=function(){ conectarMidi(true).then(function(ok){ if(ok) menuMidi(); else fecharModal(); }); };
+    bs1.appendChild(c1); bs1.appendChild(o1); f.appendChild(bs1); abrirModal(f); return;
+  }
+  function sel(rot,ops,val,fn){
+    var cp=el("div","mcampo"), lb=el("label",null,rot+" "); lb.style.cssText="display:flex;align-items:center;gap:10px;justify-content:space-between";
+    var s=document.createElement("select"); s.style.maxWidth="210px";
+    ops.forEach(function(o){ var op=document.createElement("option"); op.value=o[0]; op.textContent=o[1]; if(String(o[0])===String(val)) op.selected=true; s.appendChild(op); });
+    s.onchange=function(){ fn(s.value); }; lb.appendChild(s); cp.appendChild(lb); f.appendChild(cp);
+  }
+  function chk(rot,chave){
+    var cp=el("div","mcampo"), lb=el("label"), c=document.createElement("input"); c.type="checkbox"; c.checked=!!midiCfg[chave];
+    lb.style.cssText="display:flex;align-items:center;gap:10px"; c.onchange=function(){ midiCfg[chave]=c.checked; gravarMidiCfg(); };
+    lb.appendChild(c); lb.appendChild(document.createTextNode(rot)); cp.appendChild(lb); f.appendChild(cp);
+  }
+  var ents=portas("inputs").map(function(p){ return [p.id,p.name]; }), sais=portas("outputs").map(function(p){ return [p.id,p.name]; });
+  f.appendChild(el("div","mtexto", ents.length ? "Conectado. Toque notas com o editor de partitura aberto: elas entram no cursor com a figura escolhida." : "Nenhum teclado encontrado. Confira o cabo USB."));
+  if(ents.length) sel("Entrada",ents,midi.ent?midi.ent.id:"",function(v){ midiCfg.entrada=v; gravarMidiCfg(); ligarPortas(false); });
+  if(sais.length) sel("Saída",sais,midi.sai?midi.sai.id:"",function(v){ midiCfg.saida=v; gravarMidiCfg(); ligarPortas(false); });
+  var cans=[]; for(var i=1;i<=16;i++) cans.push([i,"Canal "+i]);
+  sel("Canal do patch",cans,midiCfg.canal||1,function(v){ midiCfg.canal=parseInt(v,10)||1; gravarMidiCfg(); });
+  chk("Escrever as notas tocadas na partitura","escrever");
+  chk("Trocar o patch do teclado ao mudar de música","patch");
+  f.appendChild(el("div","mtexto","Patch: escreva o número do programa (ex.: 32 ou A-32) no campo Patch da música. Com banco: MSB:LSB:programa (ex.: 0:3:32)."));
+  var bs=el("div","mbotoes"), tst=el("button","bt","Testar patch desta música"), ok=el("button","bt forte","Pronto");
+  tst.onclick=function(){ var m=lista()[idx]; if(!patchParaMidi(meu(m&&m.id).patch)) toast("Esta música não tem patch preenchido"); else enviarPatch(m,true); };
+  ok.onclick=fecharModal; bs.appendChild(tst); bs.appendChild(ok); f.appendChild(bs);
+  abrirModal(f);
+}
+/* reconecta sozinho se já foi ligado antes */
+if(midiCfg.ativo && midiSuportado()) setTimeout(function(){ conectarMidi(false); },1200);
+
+/* ======================= modo show sincronizado =======================
+   Quem conduz passa a música; os celulares que seguem vão junto (Supabase Realtime, canal de broadcast).
+   Sem internet, cada um continua navegando sozinho. */
+var show={papel:"",ws:null,ref:0,hb:null,tReconn:null,tRepete:null,conectado:false,ult:null,espera:0};
+var SALA_SHOW="realtime:show-q193";
+try{ show.papel=sessionStorage.getItem("q193-show")||""; }catch(e){}
+function urlRealtime(){ return SB_URL.replace(/^http/,"ws")+"/realtime/v1/websocket?apikey="+encodeURIComponent(SB_KEY)+"&vsn=1.0.0"; }
+function showEnviar(msg){ if(show.ws && show.ws.readyState===1) show.ws.send(JSON.stringify(msg)); }
+function showConectar(){
+  if(!show.papel || show.ws) return;
+  if(!navigator.onLine){ showAgendar(); return; }
+  var ws; try{ ws=new WebSocket(urlRealtime()); }catch(e){ showAgendar(); return; }
+  show.ws=ws;
+  ws.onopen=function(){
+    show.ref++;
+    showEnviar({topic:SALA_SHOW,event:"phx_join",payload:{config:{broadcast:{self:false,ack:false},presence:{key:""}}},ref:String(show.ref)});
+    clearInterval(show.hb);
+    show.hb=setInterval(function(){ show.ref++; showEnviar({topic:"phoenix",event:"heartbeat",payload:{},ref:String(show.ref)}); },25000);
+  };
+  ws.onmessage=function(e){
+    var m; try{ m=JSON.parse(e.data); }catch(x){ return; }
+    if(m.topic!==SALA_SHOW) return;
+    if(m.event==="phx_reply" && m.payload && m.payload.status==="ok" && !show.conectado){
+      show.conectado=true; show.espera=0; desenharSelo();
+      if(show.papel==="conduz") showTransmitir(true); else showEnviarPedido();
+    }
+    if(m.event==="broadcast" && m.payload){
+      var ev=m.payload.event, p=m.payload.payload||{};
+      if(ev==="musica" && show.papel==="segue") showAplicar(p);
+      if(ev==="pedido" && show.papel==="conduz") showTransmitir(true);
+    }
+  };
+  ws.onclose=function(){ show.ws=null; show.conectado=false; clearInterval(show.hb); desenharSelo(); showAgendar(); };
+  ws.onerror=function(){ try{ ws.close(); }catch(x){} };
+}
+function showAgendar(){
+  clearTimeout(show.tReconn); if(!show.papel) return;
+  show.espera=Math.min(30000,(show.espera||1000)*2);
+  show.tReconn=setTimeout(showConectar,show.espera);
+}
+function showDesligar(){
+  show.papel=""; try{ sessionStorage.removeItem("q193-show"); }catch(e){}
+  clearTimeout(show.tReconn); clearInterval(show.hb); clearInterval(show.tRepete);
+  if(show.ws){ try{ show.ws.close(); }catch(e){} } show.ws=null; show.conectado=false; desenharSelo();
+}
+function showIniciar(papel){
+  showDesligar(); show.papel=papel; try{ sessionStorage.setItem("q193-show",papel); }catch(e){}
+  show.espera=0; showConectar(); desenharSelo();
+  if(papel==="conduz") show.tRepete=setInterval(function(){ showTransmitir(true); },15000);
+  toast(papel==="conduz" ? "Você conduz: quem seguir vai junto" : "Seguindo quem conduz");
+}
+function estadoAtual(){
+  var m=lista()[idx]; if(!m) return null;
+  return {mus:m.id,titulo:m.titulo,lista:atual||"",transp:Number(m.transp)||0,marca:(player.marca&&player.marca.mus===m.id)?player.marca.num:null,em:Date.now()};
+}
+function showTransmitir(forcar){
+  if(show.papel!=="conduz" || !show.conectado) return;
+  var e=estadoAtual(); if(!e) return;
+  var chave=e.mus+"|"+e.lista+"|"+e.transp+"|"+e.marca;
+  if(!forcar && chave===show.ult) return;
+  show.ult=chave; show.ref++;
+  showEnviar({topic:SALA_SHOW,event:"broadcast",payload:{type:"broadcast",event:"musica",payload:e},ref:String(show.ref)});
+}
+function showEnviarPedido(){ show.ref++; showEnviar({topic:SALA_SHOW,event:"broadcast",payload:{type:"broadcast",event:"pedido",payload:{}},ref:String(show.ref)}); }
+function showAplicar(p){
+  if(!p || !p.mus || editando) return;
+  if(p.lista!==undefined && p.lista!==(atual||"")){
+    var existe = !p.lista || setlists.concat(pessoal.setlists).some(function(s){ return s.id===p.lista; });
+    if(existe){ atual=p.lista||null; }
+  }
+  var L=lista(), i=-1; L.forEach(function(m,k){ if(m.id===p.mus) i=k; });
+  if(i<0){ atual=null; L=lista(); L.forEach(function(m,k){ if(m.id===p.mus) i=k; }); }
+  if(i<0){ toast("Música do show não está neste aparelho — sincronize: "+(p.titulo||"")); return; }
+  var m=L[i];
+  if(typeof p.transp==="number" && (Number(m.transp)||0)!==p.transp){ m.transp=p.transp; gravarLocal(); }
+  if(p.marca!==null && p.marca!==undefined) player.marca={mus:m.id,num:p.marca};
+  if(i!==idx || show.ultAplicada!==p.mus){ idx=i; show.ultAplicada=p.mus; desenhar(); gravarCfg(); }
+}
+function showMudou(){ if(show.papel==="conduz") showTransmitir(false); }
+function desenharSelo(){
+  var b=document.getElementById("selo-show");
+  if(!show.papel){ if(b) b.remove(); return; }
+  if(!b){ b=el("button","selo-show"); b.id="selo-show"; b.onclick=menuShow; var e=document.getElementById("estado"); if(e && e.parentNode) e.parentNode.insertBefore(b,e.nextSibling); }
+  b.textContent=(show.papel==="conduz"?"● CONDUZINDO":"● SEGUINDO")+(show.conectado?"":" · sem sinal");
+  b.className="selo-show "+(show.conectado?"vivo":"off");
+}
+function menuShow(){
+  var sub = show.papel ? (show.papel==="conduz"?"Você está conduzindo":"Você está seguindo")+(show.conectado?"":" (sem sinal — tentando de novo)") : "Um passa as músicas, todos acompanham. Precisa de internet no local; sem sinal, cada um segue sozinho.";
+  abrirModal(menuLista("Modo show",sub,[
+    {k:"▶", t:"Conduzir (eu passo as músicas)", sel:show.papel==="conduz", fn:function(){ showIniciar("conduz"); }},
+    {k:"↳", t:"Seguir quem conduz", sel:show.papel==="segue", fn:function(){ showIniciar("segue"); }},
+    {k:"✕", t:"Desligar modo show", off:!show.papel, fn:function(){ showDesligar(); toast("Modo show desligado"); }}
+  ]));
+}
+window.addEventListener("online",function(){ if(show.papel && !show.ws){ show.espera=0; showConectar(); } });
+if(show.papel) setTimeout(function(){ showConectar(); desenharSelo(); if(show.papel==="conduz") show.tRepete=setInterval(function(){ showTransmitir(true); },15000); },800);
+
+/* ======================= bateria de ensaio (sintetizada, funciona offline) =======================
+   Cada ritmo: 16 passos por compasso de 4 tempos (x = forte, o = fraco, . = nada). */
+var RITMOS={
+  pagode:   {nome:"Pagode",    p:{surdo:"o...x...o...x...", pandeiro:"xooxxooxxooxxoox", tamborim:"x.x..x.x.x..x.x."}},
+  sertanejo:{nome:"Sertanejo", p:{bumbo:"x.....x.x.......", caixa:"....x.......x...", chimbal:"x.x.x.x.x.x.x.x."}},
+  arrocha:  {nome:"Arrocha",   p:{bumbo:"x.....x.x.....x.", caixa:"....x.......x...", chimbal:"xoxoxoxoxoxoxoxo"}},
+  balada:   {nome:"Balada",    p:{bumbo:"x.......x.x.....", caixa:"....x.......x...", chimbal:"o.o.o.o.o.o.o.o."}},
+  xote:     {nome:"Xote",      p:{bumbo:"x..x....x..x....", caixa:"....x.......x...", chimbal:"x.o.x.o.x.o.x.o."}}
+};
+if(typeof playCfg.groove!=="string"){ try{ var pcG=JSON.parse(localStorage.getItem(CHAVE_CFG)||"{}").play; playCfg.groove=(pcG && typeof pcG.groove==="string")?pcG.groove:""; }catch(e){ playCfg.groove=""; } }
+if(playCfg.groove && !RITMOS[playCfg.groove]) playCfg.groove="";
+
+function ruido(ctx){
+  if(ctx._ruido) return ctx._ruido;
+  var n=Math.floor(ctx.sampleRate*0.6), b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0);
+  for(var i=0;i<n;i++) d[i]=Math.random()*2-1;
+  ctx._ruido=b; return b;
+}
+function env(ctx,dest,t,pico,dec){ var g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(pico,t+0.003); g.gain.exponentialRampToValueAtTime(0.0001,t+dec); g.connect(dest); return g; }
+function tomGrave(ctx,dest,t,f0,f1,dec,v){ var o=ctx.createOscillator(); o.type="sine"; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dec*0.6); o.connect(env(ctx,dest,t,v,dec)); o.start(t); o.stop(t+dec+0.05); }
+function chiado(ctx,dest,t,tipo,f,q,dec,v){ var s=ctx.createBufferSource(); s.buffer=ruido(ctx); var fl=ctx.createBiquadFilter(); fl.type=tipo; fl.frequency.value=f; fl.Q.value=q||0.7; s.connect(fl); fl.connect(env(ctx,dest,t,v,dec)); s.start(t,Math.random()*0.3); s.stop(t+dec+0.05); }
+var PECAS={
+  bumbo:   function(c,d,t,v){ tomGrave(c,d,t,150,45,0.32,0.9*v); },
+  caixa:   function(c,d,t,v){ chiado(c,d,t,"highpass",1600,0.7,0.17,0.45*v); var o=c.createOscillator(); o.type="triangle"; o.frequency.value=190; o.connect(env(c,d,t,0.25*v,0.08)); o.start(t); o.stop(t+0.1); },
+  chimbal: function(c,d,t,v){ chiado(c,d,t,"highpass",7500,0.7,0.045,0.22*v); },
+  surdo:   function(c,d,t,v){ tomGrave(c,d,t,95,58,v>0.7?0.55:0.18,0.85*v); },
+  pandeiro:function(c,d,t,v){ chiado(c,d,t,"bandpass",6500,1.2,v>0.7?0.09:0.05,0.3*v); },
+  tamborim:function(c,d,t,v){ var o=c.createOscillator(); o.type="square"; o.frequency.value=880; var fl=c.createBiquadFilter(); fl.type="bandpass"; fl.frequency.value=1200; o.connect(fl); fl.connect(env(c,d,t,0.12*v,0.05)); o.start(t); o.stop(t+0.07); }
+};
+/* chamado a cada tempo do compasso (evento "clique") */
+function vozGroove(ctx,dest,t,beatIdx,beatSeg){
+  var R=RITMOS[playCfg.groove]; if(!R) return;
+  var bi=((beatIdx||0)%4), passo=beatSeg/4;
+  if(!dest._bat){ dest._bat=ctx.createGain(); dest._bat.gain.value=0.7; dest._bat.connect(dest); }
+  Object.keys(R.p).forEach(function(peca){
+    var pad=R.p[peca];
+    for(var s=0;s<4;s++){
+      var ch=pad.charAt(bi*4+s); if(ch==="." || !ch) continue;
+      try{ PECAS[peca](ctx,dest._bat,t+s*passo,ch==="x"?1:0.55); }catch(e){}
+    }
+  });
+}
+
 function achatar(a,out){ out=out||[]; (a||[]).forEach(function(x){ if(x && x.length!==undefined && !x.tagName) achatar(x,out); else if(x) out.push(x); }); return out; }
 
 /* monta a linha do tempo a partir da partitura desenhada */
@@ -3197,7 +3864,7 @@ function linhaDoTempo(vis,m){
   acs.forEach(function(s,k){ s.dur=((acs[k+1]?acs[k+1].t:total)-s.t); });
   compassos.forEach(function(c,k){
     var fimC=compassos[k+1]?compassos[k+1].t:total;
-    for(var b=0;b<mf.num;b++){ var tb=c.t+b*beat; if(tb<fimC-1) sons.push({t:tb,tipo:"clique",forte:b===0}); }
+    for(var b=0;b<mf.num;b++){ var tb=c.t+b*beat; if(tb<fimC-1) sons.push({t:tb,tipo:"clique",forte:b===0,b:b}); }
   });
   sons.sort(function(a,b){ return a.t-b.t || (a.tipo==="clique"?-1:1); });
   return {evs:evs,sons:sons,total:total,mpm:mpm,beat:beat,num:mf.num,compassos:compassos,
@@ -3338,19 +4005,28 @@ function ligarToqueLeitura(d){
 }
 
 function tocar(opts){
+  var AC0=window.AudioContext||window.webkitAudioContext;
+  if(AC0){ if(!player.ctx) player.ctx=new AC0(); try{ player.ctx.resume(); }catch(e){} }
+  var falta=instrumentosUsados().filter(function(k){ return !instrPronto(k); });
+  if(!falta.length) return tocarJa(opts);
+  toast("Carregando sons\u2026");
+  var pronto=false;
+  Promise.race([Promise.all(falta.map(carregarInstr)), new Promise(function(r){ setTimeout(r,5000); })]).then(function(){ if(!pronto){ pronto=true; tocarJa(opts); } });
+}
+function tocarJa(opts){
   opts=opts||{};
   var d=partituraDoPlayer();
   if(!d || !d._vis){ toast("Abra a partitura para tocar"); return; }
   var m=d._mus, lt=linhaDoTempo(d._vis,m);
   if(!lt || !lt.sons.length){ toast("Nada para tocar nesta partitura"); return; }
-  if(!playCfg.harmonia && !playCfg.melodia && !playCfg.metro){ toast("Marque harmonia, melodia ou metrônomo"); return; }
+  if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro && !playCfg.groove){ toast("Marque melodia, harmonia, baixo ou metrônomo"); return; }
   var AC=window.AudioContext||window.webkitAudioContext;
   if(!AC){ toast("Este aparelho não toca áudio aqui"); return; }
   pararPlayer(true);
   if(!player.ctx) player.ctx=new AC();
   var ctx=player.ctx; try{ ctx.resume(); }catch(e){}
   var mestre=ctx.createGain(); mestre.gain.value=0.9;
-  var comp=ctx.createDynamicsCompressor(); mestre.connect(comp); comp.connect(ctx.destination);
+  var comp=ctx.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; mestre.connect(comp); var saidaF=ctx.createGain(); saidaF.gain.value=1.7; comp.connect(saidaF); saidaF.connect(ctx.destination); ligarSala(ctx,mestre,comp);
   var seg=segmento(lt);
   /* de onde começar: pedido, nota selecionada no editor, ou marca */
   var num=null;
@@ -3369,7 +4045,7 @@ function tocar(opts){
   player.prox=0; while(player.prox<lt.sons.length && lt.sons[player.prox].t<inicio) player.prox++;
   if(!opts.semContagem) for(var b=0;b<lt.num;b++) vozClique(ctx,mestre,base+b*lt.beat/1000,b===0);
   /* acorde que já estava soando no ponto de início */
-  if(playCfg.harmonia){
+  if(playCfg.harmonia||playCfg.baixo){
     var ant=null; lt.sons.forEach(function(s){ if(s.tipo==="acorde" && s.t<inicio && s.t>=seg.de) ant=s; });
     if(ant && ant.t+ant.dur>inicio+1 && !lt.sons.some(function(s){ return s.tipo==="acorde" && Math.abs(s.t-inicio)<1; })) vozHarmonia(ctx,mestre,player.t0,Math.min(ant.t+ant.dur,seg.ate)/1000-inicio/1000,ant.ac,false);
   }
@@ -3394,9 +4070,9 @@ function agendarSons(){
     if(t>=ctx.currentTime-0.02){
       var dur=Math.min((s.dur||0)/1000, (seg.ate-s.t)/1000);
       if(s.tipo==="nota" && playCfg.melodia) s.ps.forEach(function(p){ vozMelodia(ctx,player.mestre,t,dur,p); });
-      else if(s.tipo==="acorde" && playCfg.harmonia) vozHarmonia(ctx,player.mestre,t,dur,s.ac,false);
-      else if(s.tipo==="stab" && playCfg.harmonia) vozHarmonia(ctx,player.mestre,t,0.16,s.ac,true);
-      else if(s.tipo==="clique" && playCfg.metro) vozClique(ctx,player.mestre,t,s.forte);
+      else if(s.tipo==="acorde" && (playCfg.harmonia||playCfg.baixo)) vozHarmonia(ctx,player.mestre,t,dur,s.ac,false);
+      else if(s.tipo==="stab" && (playCfg.harmonia||playCfg.baixo)) vozHarmonia(ctx,player.mestre,t,0.16,s.ac,true);
+      else if(s.tipo==="clique"){ if(playCfg.metro) vozClique(ctx,player.mestre,t,s.forte); if(playCfg.groove) vozGroove(ctx,player.mestre,t,s.b,lt.beat/1000); }
     }
     player.prox++;
   }
@@ -3471,7 +4147,7 @@ function pararPlayer(silencioso){
   if(tinha && !silencioso) atualizarBarrasPlayer();
 }
 function barraPlayer(){
-  var b=el("div","player");
+  var b=el("div","player"+(playCfg.abertas?" aberta":""));
   var bp=el("button","pb"+(player.on?" on":""),player.on?"❚❚":"▶");
   bp.title=player.on?"Parar":"Tocar"; bp.setAttribute("aria-label",bp.title);
   bp.onclick=function(){ if(player.on) pararPlayer(); else tocar(); };
@@ -3491,7 +4167,9 @@ function barraPlayer(){
     };
     lb.appendChild(c); lb.appendChild(document.createTextNode(" "+rot)); b.appendChild(lb);
   }
-  op("harmonia","Harmonia"); op("melodia","Melodia"); op("metro","Metrônomo"); op("loop","Loop"); op("seguir","Seguir");
+  op("melodia","Melodia"); op("harmonia","Harmonia"); op("baixo","Baixo");
+  var bSons=el("button","op sons","\u266B Sons"); bSons.title="Escolher piano, viol\u00E3o, guitarra, baixo"; bSons.onclick=menuSons; b.appendChild(bSons);
+  var bOp=el("button","tgl",playCfg.abertas?"\u25B4 Menos":"\u2699 Op\u00E7\u00F5es"); bOp.title="Melodia, harmonia, baixo, metr\u00F4nomo, loop, velocidade"; bOp.onclick=function(){ playCfg.abertas=!playCfg.abertas; salvarPlayCfg(); [].slice.call(document.querySelectorAll(".player")).forEach(function(x){ x.classList.toggle("aberta",!!playCfg.abertas); }); [].slice.call(document.querySelectorAll(".player button.tgl")).forEach(function(x){ x.textContent=playCfg.abertas?"\u25B4 Menos":"\u2699 Op\u00E7\u00F5es"; }); }; b.appendChild(bOp); op("metro","Metrônomo"); op("loop","Loop"); op("seguir","Seguir");
   var vl=el("label","op vel"), sv=document.createElement("select");
   [1,0.9,0.8,0.75,0.7,0.6,0.5].forEach(function(x){ var o=document.createElement("option"); o.value=x; o.textContent=Math.round(x*100)+"%"; if(Math.abs((playCfg.vel||1)-x)<0.001) o.selected=true; sv.appendChild(o); });
   sv.onchange=function(){ playCfg.vel=parseFloat(sv.value)||1; salvarPlayCfg(); if(player.on){ pararPlayer(true); tocar(); } };
@@ -3852,6 +4530,7 @@ function digitar(v){
 /* ======================= tela ======================= */
 function desenhar(){
   pararPlayer(true);
+  setTimeout(midiTrocaMusica,0); setTimeout(showMudou,0);
   var L=lista();
   if(idx>=L.length) idx=L.length-1;
   if(idx<0) idx=0;
@@ -4197,6 +4876,8 @@ function menuShows(){
 function menuGeral(){
   abrirModal(menuLista("","",[
     {k:"\u21BB", t:"Repert\u00F3rio da banda (sincronizar / publicar)", fn:menuSync},
+    {k:"\uD83C\uDFB9", t:"Teclado MIDI", fn:menuMidi},
+    {k:"\u25CE", t:"Modo show (todos acompanham)", fn:menuShow},
     {sep:true},
     {k:"\u26BF", t:travado?"Destravar toque":"Travar toque (pedal)", fn:function(){
       travado=!travado; desenhar(); toast(travado?"Toque travado \u2014 s\u00F3 pedal e bot\u00F5es":"Toque liberado");
