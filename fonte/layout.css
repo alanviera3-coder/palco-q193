@@ -27,3 +27,9 @@
   body.editando .dica-ed{display:none}
   body.editando .abc-campos{gap:6px 10px}
 }
+/* lupa ao arrastar nota */
+.lupa{position:fixed;z-index:9999;border-radius:16px;overflow:hidden;background:var(--paper,#fff);box-shadow:0 10px 30px rgba(0,0,0,.35),0 0 0 2px var(--pen,#0026ff);pointer-events:none}
+.lupa-cena{position:absolute;left:0;top:0;transform-origin:0 0;min-height:0!important;overflow:visible!important}
+.lupa-cena svg{display:block}
+.lupa-mira{position:absolute;left:0;right:0;top:50%;height:0;border-top:1px dashed rgba(0,38,255,.35)}
+.lupa-info{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;font:800 14px/1.2 Archivo,sans-serif;color:#fff;background:var(--pen,#0026ff);text-align:center;letter-spacing:.02em}
