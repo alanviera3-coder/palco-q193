@@ -141,6 +141,10 @@ rep('      else if(s.tipo==="clique" && playCfg.metro) vozClique(ctx,player.mest
 rep('if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro){', 'if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro && !playCfg.groove){')
 # --- limpeza: ramo antigo de figura em digitarAbc nunca roda (novosComandos sempre trata fig: e retorna true)
 rep('  if(/^fig:/.test(v)){\n    figSel=parseFloat(v.slice(4));\n    if(notaSel) trocarSel(function(t){ return trocaDur(t,figSel); });\n    aposEditarAbc(true); montarTeclado("abc"); return;\n  }\n', '')
+# --- microfone
+micjs = pathlib.Path('microfone.js').read_text(encoding='utf-8')
+rep('function achatar(a,out){', micjs + '\nfunction achatar(a,out){')
+rep('acoes.appendChild(bmi); setTimeout(atualizarEstadoMidi,0);', 'acoes.appendChild(bmi); setTimeout(atualizarEstadoMidi,0);\n  var bmic=el("button","bt","\\uD83C\\uDFA4 Cantar / tocar"); bmic.title="Cante ou toque uma nota no microfone e ela entra na partitura"; bmic.onclick=iniciarMic; acoes.appendChild(bmic);')
 # --- service worker
 rep('</body>\n</html>', '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>\n</body>\n</html>')
 

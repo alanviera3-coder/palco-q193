@@ -77,8 +77,9 @@ function nomeAcorde(notas,bem){
   if(melhor.r!==baixo) nome+="/"+nomeNota(baixo,bem);
   return nome;
 }
-function escreverDoMidi(notas){
-  if(!notas.length || !midiCfg.escrever) return;
+function escreverDoMidi(notas){ if(midiCfg.escrever) escreverNotas(notas); }
+function escreverNotas(notas){
+  if(!notas.length) return;
   if(!editando || !musEdit || abaEd!=="abc"){ toast("Abra a partitura no editor (✎) para escrever tocando"); return; }
   notas=notas.filter(function(n,i){ return notas.indexOf(n)===i; }).sort(function(a,b){ return a-b; });
   var m=musEdit, key=chaveAbc(m.tom), arm=armadura(key), bem=/^(F|Bb|Eb|Ab|Db|Gb|Cb|Dm|Gm|Cm|Fm|Bbm|Ebm|Abm)$/.test(key);

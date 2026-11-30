@@ -222,12 +222,60 @@ function lerRetornoLogin(){
 }
 function sairEditor(){ sync.sessao=null; sync.editor=false; gravarSync(); atualizarEstado(); toast("Saiu do modo editor"); }
 
+
+/* ---- histórico de versões (só editor) ---- */
+function menuHistorico(){
+  if(!sync.sessao){ entrarEditor(); return; }
+  if(!navigator.onLine){ toast("Precisa de internet para ver o histórico"); return; }
+  toast("Carregando histórico…");
+  tokenValido().then(function(){
+    return Promise.all([
+      sbReq("/rest/v1/repertorio?id=eq.1&select=versao,atualizado_em,atualizado_por,ordem:dados->ordem",{auth:true}),
+      sbReq("/rest/v1/repertorio_historico?select=id,versao,atualizado_em,atualizado_por,ordem:dados->ordem&order=versao.desc&limit=40",{auth:true})
+    ]);
+  }).then(function(r){
+    var atualR=(r[0]||[])[0], hs=r[1]||[];
+    function linha(h){ return "v"+h.versao+" · "+dataCurta(h.atualizado_em)+" · "+((h.ordem||[]).length)+" músicas"+(h.atualizado_por?" · "+String(h.atualizado_por).split("@")[0]:""); }
+    var itens=[];
+    if(atualR) itens.push({grupo:"Versão oficial agora"},{k:"✓", t:linha(atualR), off:true, fn:function(){}});
+    if(hs.length){ itens.push({grupo:"Versões anteriores"}); hs.forEach(function(h){ itens.push({k:"↺", t:linha(h), fn:function(){ menuVersao(h); }}); }); }
+    else itens.push({k:"—", t:"Ainda não há versões anteriores", off:true, fn:function(){}});
+    abrirModal(menuLista("Histórico de versões","Cada publicação guarda a anterior aqui.",itens));
+  }).catch(function(e){ toast("Não consegui abrir o histórico: "+e.message); });
+}
+function baixarVersao(h){
+  return tokenValido().then(function(){ return sbReq("/rest/v1/repertorio_historico?id=eq."+h.id+"&select=dados",{auth:true}); })
+    .then(function(r){ var d=r&&r[0]&&r[0].dados; if(!d) throw new Error("versão não encontrada"); return d; });
+}
+function menuVersao(h){
+  abrirModal(menuLista("Versão "+h.versao, dataCurta(h.atualizado_em)+" · "+((h.ordem||[]).length)+" músicas",[
+    {k:"◉", t:"Ver neste aparelho (sem publicar)", fn:function(){
+      baixarVersao(h).then(function(d){
+        aplicarDados(d); marcarSujo(); redesenhar();
+        toast("Versão "+h.versao+" aberta só aqui — Publicar torna oficial; Sincronizar volta para a atual");
+      }).catch(function(e){ toast("Falhou: "+e.message); });
+    }},
+    {k:"↺", t:"Restaurar para a banda", perigo:true, fn:function(){
+      confirmar("Restaurar a versão "+h.versao+"?","Ela vira a versão oficial para todos. A versão atual fica guardada no histórico e pode ser recuperada.","Restaurar",function(){
+        baixarVersao(h).then(function(d){
+          return sbReq("/rest/v1/repertorio?id=eq.1",{method:"PATCH",auth:true,prefer:"return=representation",body:{dados:d,atualizado_por:(sync.sessao.email||"")+" (restaurou v"+h.versao+")"}}).then(function(res){
+            var nv=res&&res[0]; if(!nv) throw new Error("sem permissão");
+            aplicarDados(d); sync.versao=nv.versao; sync.em=nv.atualizado_em; sync.remotaVersao=nv.versao; sync.sujo=false; sync.banner=null; gravarSync();
+            atualizarEstado(); redesenhar(); toast("Versão "+h.versao+" restaurada como v"+nv.versao+". Avise a banda para sincronizar.");
+          });
+        }).catch(function(e){ toast("Não consegui restaurar: "+e.message); });
+      });
+    }}
+  ]));
+}
+
 function menuSync(){
   var itens=[
     {k:"↻", t:"Sincronizar (baixar versão da banda)", fn:function(){ sincronizar(); }}
   ];
   if(sync.editor) itens.push({k:"⇧", t:"Publicar para a banda"+(sync.sujo?" •":""), fn:function(){ publicar(); }});
   else itens.push({k:"✎", t:"Entrar como editor", fn:function(){ entrarEditor(); }});
+  if(sync.editor) itens.push({k:"\u29D6", t:"Hist\u00F3rico de vers\u00F5es", fn:menuHistorico});
   if(sync.editor) itens.push({k:"✕", t:"Sair do modo editor ("+((sync.sessao&&sync.sessao.email)||"")+")", fn:sairEditor});
   var sub = sync.versao ? ("Versão "+sync.versao+" de "+dataCurta(sync.em)) : "Ainda não sincronizado";
   if(sync.sujo) sub+=" · com alterações locais";
