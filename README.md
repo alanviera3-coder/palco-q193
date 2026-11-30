@@ -21,3 +21,8 @@ App de palco da banda: repertório, partituras (ABC) e cifras. **Funciona sem in
 - `sw.js` — service worker (modo offline).
 - `vendor/`, `fonts/` — bibliotecas e fontes locais (nada depende de CDN).
 - `supabase/schema.sql` — banco (repertório, histórico, editores).
+
+## Sons
+Amostras de instrumentos em `sons/` (piano, piano elétrico, violão aço e nylon, guitarra limpa, baixo elétrico) vêm do
+[FluidR3_GM](https://github.com/gleitz/midi-js-soundfonts) — licença Creative Commons Attribution 3.0.
+Versão de testes do app: https://alanviera3-coder.github.io/palco-q193/beta/

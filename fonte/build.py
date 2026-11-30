@@ -47,6 +47,37 @@ txt = txt[:ini] + novo + '\n' + txt[fim:]
 rep('  abrirModal(menuLista("","",[\n    {k:"\\u26BF"',
     '  abrirModal(menuLista("","",[\n    {k:"\\u21BB", t:"Repert\\u00F3rio da banda (sincronizar / publicar)", fn:menuSync},\n    {sep:true},\n    {k:"\\u26BF"')
 
+# --- instrumentos com amostras reais
+rep('function vozMelodia(ctx,dest,t,dur,midi){', 'function vozMelodiaSynth(ctx,dest,t,dur,midi){')
+rep('function vozHarmonia(ctx,dest,t,dur,ac,curto){\n  if(!ac) return;', 'function vozHarmoniaSynth(ctx,dest,t,dur,ac,curto,semBaixo){\n  if(!ac) return;')
+rep('  var b=ctx.createOscillator(), gb=ctx.createGain(); b.type="sine"; b.frequency.value=hz(36+ac.baixo);\n  gb.gain.setValueAtTime(0,t); gb.gain.linearRampToValueAtTime(curto?0.3:0.24,t+0.012);',
+    '  if(semBaixo) return;\n  var b=ctx.createOscillator(), gb=ctx.createGain(); b.type="sine"; b.frequency.value=hz(36+ac.baixo);\n  gb.gain.setValueAtTime(0,t); gb.gain.linearRampToValueAtTime(curto?0.3:0.24,t+0.012);')
+inst = pathlib.Path('instrumentos.js').read_text(encoding='utf-8')
+rep('function achatar(a,out){', inst + '\nfunction achatar(a,out){')
+# baixo independente da harmonia
+rep('      else if(s.tipo==="acorde" && playCfg.harmonia) vozHarmonia(ctx,player.mestre,t,dur,s.ac,false);\n      else if(s.tipo==="stab" && playCfg.harmonia) vozHarmonia(ctx,player.mestre,t,0.16,s.ac,true);',
+    '      else if(s.tipo==="acorde" && (playCfg.harmonia||playCfg.baixo)) vozHarmonia(ctx,player.mestre,t,dur,s.ac,false);\n      else if(s.tipo==="stab" && (playCfg.harmonia||playCfg.baixo)) vozHarmonia(ctx,player.mestre,t,0.16,s.ac,true);')
+rep('  if(playCfg.harmonia){\n    var ant=null;', '  if(playCfg.harmonia||playCfg.baixo){\n    var ant=null;')
+rep('if(!playCfg.harmonia && !playCfg.melodia && !playCfg.metro){ toast("Marque harmonia, melodia ou metrônomo"); return; }',
+    'if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro){ toast("Marque melodia, harmonia, baixo ou metrônomo"); return; }')
+# sala (reverb leve)
+rep('  var comp=ctx.createDynamicsCompressor(); mestre.connect(comp); comp.connect(ctx.destination);',
+    '  var comp=ctx.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; mestre.connect(comp); var saidaF=ctx.createGain(); saidaF.gain.value=1.7; comp.connect(saidaF); saidaF.connect(ctx.destination); ligarSala(ctx,mestre,comp);')
+# esperar amostras antes de tocar
+rep('function tocar(opts){\n  opts=opts||{};', """function tocar(opts){
+  var AC0=window.AudioContext||window.webkitAudioContext;
+  if(AC0){ if(!player.ctx) player.ctx=new AC0(); try{ player.ctx.resume(); }catch(e){} }
+  var falta=instrumentosUsados().filter(function(k){ return !instrPronto(k); });
+  if(!falta.length) return tocarJa(opts);
+  toast("Carregando sons\\u2026");
+  var pronto=false;
+  Promise.race([Promise.all(falta.map(carregarInstr)), new Promise(function(r){ setTimeout(r,5000); })]).then(function(){ if(!pronto){ pronto=true; tocarJa(opts); } });
+}
+function tocarJa(opts){
+  opts=opts||{};""")
+# botões na barra do player
+rep('  op("harmonia","Harmonia"); op("melodia","Melodia");', '  op("melodia","Melodia"); op("harmonia","Harmonia"); op("baixo","Baixo");\n  var bSons=el("button","op sons","\\u266B Sons"); bSons.title="Escolher piano, viol\\u00E3o, guitarra, baixo"; bSons.onclick=menuSons; b.appendChild(bSons);')
+rep('</style>\n</head>', '.player button.sons{border:1px solid currentColor;border-radius:999px;padding:6px 12px;background:transparent;font:inherit;font-weight:600;cursor:pointer;opacity:.85}\n.player button.sons:hover{opacity:1}\n.mcampo select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #c8ccd2;background:#fff;color:#111}\n</style>\n</head>')
 # --- service worker
 rep('</body>\n</html>', '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>\n</body>\n</html>')
 
