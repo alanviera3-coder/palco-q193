@@ -78,6 +78,69 @@ function tocarJa(opts){
 # botões na barra do player
 rep('  op("harmonia","Harmonia"); op("melodia","Melodia");', '  op("melodia","Melodia"); op("harmonia","Harmonia"); op("baixo","Baixo");\n  var bSons=el("button","op sons","\\u266B Sons"); bSons.title="Escolher piano, viol\\u00E3o, guitarra, baixo"; bSons.onclick=menuSons; b.appendChild(bSons);')
 rep('</style>\n</head>', '.player button.sons{border:1px solid currentColor;border-radius:999px;padding:6px 12px;background:transparent;font:inherit;font-weight:600;cursor:pointer;opacity:.85}\n.player button.sons:hover{opacity:1}\n.mcampo select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #c8ccd2;background:#fff;color:#111}\n</style>\n</head>')
+# --- editor: largura correta, zoom e gestos
+gestos = pathlib.Path('editor_gestos.js').read_text(encoding='utf-8')
+rep('function excede(svg){', '/* abcjs: com escala < 1 a largura vale em pixels; com escala >= 1 e multiplicada pela escala e soma ~58 unidades */\nfunction larguraPauta(w,esc){ return Math.max(150, esc<1 ? Math.floor(w-10) : Math.floor(w/esc)-64); }\n' + gestos + '\nfunction excede(svg){')
+# leitura: largura real; se não couber, menos compassos por linha (até 1) ou quebra automática
+rep('  var w=d.clientWidth||720;\n  var noPdf0=', '  var w=larguraUtil(d)||720;\n  var noPdf0=')
+rep('  var sw=Math.max(220,Math.floor(w/esc)-6);', '  var sw=noPdf?Math.max(220,Math.floor(w/esc)-6):larguraPauta(w,esc);')
+rep('    posDesenho(svg);\n    if(refl && plR>2 && excede(svg)){', '    posDesenho(svg);\n    if(!noPdf){ d.style.width=""; }\n    if(refl && plR>2 && excede(svg)){')
+rep('      wrap: (w<560 && !noPdf && !refl) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:2} : undefined,',
+    '      wrap: (!noPdf && !refl && (w<560 || d._quebra)) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:(w<560?2:4)} : undefined,')
+rep('    if(refl && plR>2 && excede(svg)){ d._pl=plR-1; desenharPartitura(d); return; }',
+    '    if(refl && plR>1 && excede(svg)){ d._pl=plR-1; desenharPartitura(d); return; }\n    if(!refl && !noPdf && !d._quebra && excede(svg)){ d._quebra=true; desenharPartitura(d); return; }')
+# editor: idem
+rep('  var w=d.clientWidth||700, esc=Math.max(.75,Math.min(1.6,tam/36)), cor="#111";', '  var w=larguraUtil(d)||700, esc=Math.max(.6,Math.min(2.2,tam/36)), cor="#111";')
+rep('      add_classes:true, scale:esc, staffwidth:Math.max(220,Math.floor(w/esc)-6), paddingleft:0,', '      add_classes:true, scale:esc, staffwidth:larguraPauta(w,esc), paddingleft:0,')
+rep('      wrap: (w<560 && corpoR===null) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:2} : undefined,',
+    '      wrap: (corpoR===null && (w<560 || d._quebra)) ? {minSpacing:1.4,maxSpacing:2.6,preferredMeasuresPerLine:(w<560?2:4)} : undefined,')
+rep('  ligarArrastoHorizontal(d);\n  desenharMarcas(d);\n  posDesenho(d.querySelector("svg"));', '  ligarArrastoHorizontal(d); ligarGestosPauta(d);\n  desenharMarcas(d);\n  posDesenho(d.querySelector("svg"));\n  d.style.width="";')
+rep('  if(corpoR!==null && nPL>2 && excede(d.querySelector("svg"))){ d._pl=nPL-1; desenharPautaEd(); return; }',
+    '  if(corpoR!==null && nPL>1 && excede(d.querySelector("svg"))){ d._pl=nPL-1; desenharPautaEd(); return; }\n  if(corpoR===null && !d._quebra && excede(d.querySelector("svg"))){ d._quebra=true; desenharPautaEd(); return; }')
+# zoom muda o tamanho: volta a tentar mais compassos por linha
+rep('function mudarTamanho(novo){', 'function mudarTamanho(novo){\n  if(pautaEd){ pautaEd._pl=99; pautaEd._quebra=false; }')
+# barra do topo cabe no celular
+rep('@media (max-width:480px){ .estado span{display:none} }', '.partitura svg{overflow:visible;max-width:none!important}\n.pauta-ed{overflow-x:auto!important;overflow-y:hidden!important}\n@media (max-width:480px){ .estado span{display:none} .tb{min-width:36px;height:40px} #barra{gap:1px;padding-left:4px;padding-right:4px} }')
+rep('  [].slice.call(area.querySelectorAll(".partitura")).forEach(function(d){ if(d._mus){ d.innerHTML=""; d.classList.add("pend"); } });',
+    '  [].slice.call(area.querySelectorAll(".partitura")).forEach(function(d){ d._pl=99; d._quebra=false; if(d.classList.contains("pauta-ed")){ desenharPautaEd(); return; } if(d._mus){ d.innerHTML=""; d.classList.add("pend"); } });')
+rep('function excede(svg){\n  if(!svg) return false;\n  var r=svg.getBoundingClientRect(), mx=0;',
+    'function excede(svg){\n  if(!svg) return false;\n  var host=(svg.closest&&svg.closest(".partitura"))||svg, r=host.getBoundingClientRect(), mx=0;\n  try{ var cs=getComputedStyle(host); r={right:r.right-parseFloat(cs.paddingRight)-parseFloat(cs.borderRightWidth)}; }catch(e){}')
+# --- layout compacto
+css = pathlib.Path('layout.css').read_text(encoding='utf-8')
+rep('</style>\n</head>', css + '</style>\n</head>')
+rep('  var b=el("div","player");', '  var b=el("div","player"+(playCfg.abertas?" aberta":""));')
+txt=txt.replace('bSons.onclick=menuSons; b.appendChild(bSons);', 'bSons.onclick=menuSons; b.appendChild(bSons);\n  var bOp=el("button","tgl",playCfg.abertas?"\\u25B4 Menos":"\\u2699 Op\\u00E7\\u00F5es"); bOp.title="Melodia, harmonia, baixo, metr\\u00F4nomo, loop, velocidade"; bOp.onclick=function(){ playCfg.abertas=!playCfg.abertas; salvarPlayCfg(); [].slice.call(document.querySelectorAll(".player")).forEach(function(x){ x.classList.toggle("aberta",!!playCfg.abertas); }); [].slice.call(document.querySelectorAll(".player button.tgl")).forEach(function(x){ x.textContent=playCfg.abertas?"\\u25B4 Menos":"\\u2699 Op\\u00E7\\u00F5es"; }); }; b.appendChild(bOp);',1)
+# cursor sempre visível acima do teclado
+rep('function aposEditarAbc(imediato){', """function cursorVisivel(){
+  var d=pautaEd, a=document.getElementById("folha-area"); if(!d || !a || !editando) return;
+  var alvo=d.querySelector(".abcjs-note_selected,.cursor-ed,.cursor-fim"); if(!alvo) return;
+  var r=alvo.getBoundingClientRect(), ra=a.getBoundingClientRect();
+  if(!r.height) return;
+  if(r.bottom>ra.bottom-24) a.scrollTop+=r.bottom-ra.bottom+Math.min(140,ra.height*0.35);
+  else if(r.top<ra.top+16) a.scrollTop-=ra.top-r.top+60;
+}
+function aposEditarAbc(imediato){""")
+rep('  if(imediato) desenharPautaEd(); else tPrev=setTimeout(desenharPautaEd,120);\n}', '  if(imediato){ desenharPautaEd(); setTimeout(cursorVisivel,30); } else tPrev=setTimeout(function(){ desenharPautaEd(); setTimeout(cursorVisivel,30); },120);\n}')
+# --- teclado MIDI
+midijs = pathlib.Path('midi.js').read_text(encoding='utf-8')
+rep('function achatar(a,out){', midijs + '\nfunction achatar(a,out){')
+rep('function desenhar(){\n  pararPlayer(true);', 'function desenhar(){\n  pararPlayer(true);\n  setTimeout(midiTrocaMusica,0);')
+rep('    {k:"\\u21BB", t:"Repert\\u00F3rio da banda (sincronizar / publicar)", fn:menuSync},', '    {k:"\\u21BB", t:"Repert\\u00F3rio da banda (sincronizar / publicar)", fn:menuSync},\n    {k:"\\uD83C\\uDFB9", t:"Teclado MIDI", fn:menuMidi},')
+rep('  acoes.appendChild(bc);', '  acoes.appendChild(bc);\n  var bmi=el("button","bt","\\uD83C\\uDFB9 Teclado MIDI"); bmi.id="b-midi"; bmi.onclick=menuMidi; acoes.appendChild(bmi); setTimeout(atualizarEstadoMidi,0);')
+# --- modo show
+showjs = pathlib.Path('show.js').read_text(encoding='utf-8')
+rep('function achatar(a,out){', showjs + '\nfunction achatar(a,out){')
+rep('  setTimeout(midiTrocaMusica,0);', '  setTimeout(midiTrocaMusica,0); setTimeout(showMudou,0);')
+rep('    {k:"\\uD83C\\uDFB9", t:"Teclado MIDI", fn:menuMidi},', '    {k:"\\uD83C\\uDFB9", t:"Teclado MIDI", fn:menuMidi},\n    {k:"\\u25CE", t:"Modo show (todos acompanham)", fn:menuShow},')
+rep('</style>\n</head>', '.selo-show{font:inherit;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:4px 8px;border-radius:999px;border:0;white-space:nowrap;cursor:pointer}\n.selo-show.vivo{background:#e4572e;color:#fff}\n.selo-show.off{background:#555c66;color:#fff}\n</style>\n</head>')
+# --- bateria de ensaio
+bat = pathlib.Path('bateria.js').read_text(encoding='utf-8')
+rep('function achatar(a,out){', bat + '\nfunction achatar(a,out){')
+rep('sons.push({t:tb,tipo:"clique",forte:b===0}); }\n  });\n  sons.sort(', 'sons.push({t:tb,tipo:"clique",forte:b===0,b:b}); }\n  });\n  sons.sort(')
+rep('      else if(s.tipo==="clique" && playCfg.metro) vozClique(ctx,player.mestre,t,s.forte);', '      else if(s.tipo==="clique"){ if(playCfg.metro) vozClique(ctx,player.mestre,t,s.forte); if(playCfg.groove) vozGroove(ctx,player.mestre,t,s.b,lt.beat/1000); }')
+rep('if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro){', 'if(!playCfg.harmonia && !playCfg.melodia && !playCfg.baixo && !playCfg.metro && !playCfg.groove){')
+# --- limpeza: ramo antigo de figura em digitarAbc nunca roda (novosComandos sempre trata fig: e retorna true)
+rep('  if(/^fig:/.test(v)){\n    figSel=parseFloat(v.slice(4));\n    if(notaSel) trocarSel(function(t){ return trocaDur(t,figSel); });\n    aposEditarAbc(true); montarTeclado("abc"); return;\n  }\n', '')
 # --- service worker
 rep('</body>\n</html>', '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>\n</body>\n</html>')
 

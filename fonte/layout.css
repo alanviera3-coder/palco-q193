@@ -1,0 +1,29 @@
+/* ---- layout compacto (palco e editor) ---- */
+.player:not(.aberta) > label.op, .player:not(.aberta) > .lp, .player:not(.aberta) > .vel{display:none!important}
+.player button.tgl{border:1px solid var(--linha);border-radius:999px;padding:6px 12px;background:transparent;font:inherit;font-size:13.5px;font-weight:600;color:var(--tinta);cursor:pointer}
+.header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.header .song-title{margin:0;flex:1 1 260px}
+.header .info-bar{flex:0 1 auto}
+.header .info-item{flex:0 0 auto}
+.header .pessoal{flex-basis:100%}
+.info-item:has(> .val.vazio){display:none}
+@media (max-width:700px){
+  #folha-area{padding:8px 6px 6px}
+  .song-sheet{padding:14px 12px 20px;margin-bottom:10px}
+  .header{padding-bottom:8px;margin-bottom:10px;border-bottom-width:2px}
+  .song-title{font-size:21px}
+  .info-bar{padding:5px 10px;gap:6px 14px}
+  .info-item{flex:0 0 auto}
+  .info-item .rot{font-size:9.5px;margin-bottom:0}
+  .info-item .val{font-size:15px}
+  .section-label{margin-bottom:6px}
+  .player{padding:6px 8px;gap:6px 10px;margin-bottom:8px}
+  .player .pb{width:42px;height:42px}
+  .player .ph-info{font-size:12px;min-width:0;flex:1 1 120px}
+  #proxima{padding:6px 12px}
+  #proxima .l2{font-size:11.5px;margin-top:1px}
+  #nav{padding:6px 10px;gap:8px}
+  #nav button.mv, #nav .contador{height:44px}
+  body.editando .dica-ed{display:none}
+  body.editando .abc-campos{gap:6px 10px}
+}

@@ -135,6 +135,13 @@ function menuSons(){
   linha("Melodia","mel",OPC_INSTR.mel);
   linha("Harmonia (acordes)","harm",OPC_INSTR.harm);
   linha("Baixo","baixo",OPC_INSTR.baixo);
+  (function(){
+    var cp=el("div","mcampo"), lb=el("label",null,"Bateria (ensaio) "); lb.style.cssText="display:flex;align-items:center;gap:10px;justify-content:space-between";
+    var s=document.createElement("select"); s.style.minWidth="180px";
+    [["","Sem bateria"]].concat(Object.keys(RITMOS).map(function(k){ return [k,RITMOS[k].nome]; })).forEach(function(o){ var op=document.createElement("option"); op.value=o[0]; op.textContent=o[1]; if(playCfg.groove===o[0]) op.selected=true; s.appendChild(op); });
+    s.onchange=function(){ playCfg.groove=s.value; salvarPlayCfg(); if(player.on){ pararPlayer(true); tocar(); } };
+    lb.appendChild(s); cp.appendChild(lb); f.appendChild(cp);
+  })();
   var bs=el("div","mbotoes"), o=el("button","bt forte","Pronto"); o.onclick=function(){ fecharModal(); atualizarBarrasPlayer(); }; bs.appendChild(o); f.appendChild(bs);
   abrirModal(f);
 }
